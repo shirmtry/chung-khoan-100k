@@ -1,0 +1,349 @@
+import { calculatePortfolio, stateFromFiles, validateState, toCSV, parseCSV, TRANSACTION_HEADERS, money, percent, today, roundMoney } from './lib/portfolio.mjs';
+
+const $ = (selector, scope = document) => scope.querySelector(selector);
+const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
+const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const icon = (name, className = '') => `<svg class="${className}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const signedMoney = value => `${value > 0 ? '+' : ''}${money(value)}`;
+const signedPercent = value => `${value > 0 ? '+' : ''}${percent(value)}`;
+const direction = value => value < 0 ? 'negative' : value > 0 ? 'positive' : '';
+let state, portfolio, isLocal = false, saving = false, currentView = 'overview', pendingImport, transactionFromQuick = false;
+
+function toast(message, error = false) {
+  const item = document.createElement('div');
+  item.className = `toast${error ? ' error' : ''}`; item.textContent = message;
+  $('#toast-region').append(item);
+  setTimeout(() => item.remove(), error ? 10000 : 6000);
+}
+
+async function jsonRequest(url, options = {}) {
+  const response = await fetch(url, { cache: 'no-store', ...options });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Không thể đọc dữ liệu.');
+  return result;
+}
+
+async function loadData(notify = false) {
+  try {
+    const localHost = ['127.0.0.1', 'localhost'].includes(location.hostname);
+    if (localHost) {
+      state = await jsonRequest('./api/state');
+      isLocal = state.mode === 'local';
+    } else {
+      const paths = ['data/giao-dich.csv', 'data/gia.csv', 'data/cai-dat.json'];
+      const files = await Promise.all(paths.map(async file => {
+        const response = await fetch(`${file}?v=${Date.now()}`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`Không đọc được ${file}.`);
+        return response.text();
+      }));
+      state = stateFromFiles(...files); isLocal = false;
+    }
+    render();
+    $('#load-error').hidden = true; $('#dashboard').hidden = false;
+    if (notify) toast('Đã đọc lại dữ liệu từ file.');
+  } catch (error) {
+    const message = location.protocol === 'file:' ? 'Hãy mở MO-DASHBOARD.bat trong thư mục dự án để chạy dashboard và lưu dữ liệu. Trình duyệt không đọc CSV khi mở trực tiếp index.html.' : error.message;
+    $('#load-error').textContent = `Chưa thể mở dữ liệu. ${message}`;
+    $('#load-error').hidden = false;
+    $('#save-status').innerHTML = '<i></i>Cần kiểm tra dữ liệu';
+    if (notify) toast(message, true);
+  } finally { $('#loading').hidden = true; }
+}
+
+function render() {
+  portfolio = calculatePortfolio(state);
+  const { totals: t, holdings } = portfolio;
+  const values = {
+    'stat-market': money(t.marketValue), 'stat-net': `${money(t.netValue)} đ`,
+    'stat-cost': money(t.cost), 'stat-profit': signedMoney(t.netProfit),
+    'stat-roi': signedPercent(t.roi), 'stat-quantity': `${money(t.quantity)} cổ phiếu`,
+    'stat-capital': `${money(t.capital)} đ`, 'stat-cash': `${money(t.cash)} đ`,
+    'sidebar-budget': `${money(state.settings.dailyBudget)} <small>đ / ngày</small>`,
+    'budget-description': `Ngân sách ${money(state.settings.dailyBudget)}đ / ngày mua mới`,
+    'holdings-count': `${holdings.length} mã`, 'nav-count': String(t.purchaseCount),
+    'ledger-purchases': String(t.purchaseCount), 'ledger-cost': `${money(t.cost)} đ`,
+    'ledger-budget': `${money(state.settings.dailyBudget)} đ`,
+    'fee-footer': `Khấu trừ bán dự tính: ${percent(state.settings.sellDeductionRate)} · Có thể chỉnh trong cài đặt`
+  };
+  for (const [id, value] of Object.entries(values)) {
+    if (id === 'sidebar-budget') $(`#${id}`).innerHTML = value;
+    else $(`#${id}`).textContent = value;
+  }
+  $('#stat-purchases').innerHTML = `${String(t.purchaseCount).padStart(2, '0')} <small>lần</small>`;
+  $('#profit-container').className = `stat-value ${direction(t.netProfit)}`;
+  $('#stat-roi').className = `return-tag ${direction(t.roi)}`;
+  $('#stat-cash').classList.toggle('negative', t.cash < 0);
+  $('#stat-capital').title = t.openingCount ? 'Vốn nộp ở các dòng đầu kỳ đang tạm tính 100.000đ/dòng theo kế hoạch. Có thể sửa trong Sổ giao dịch.' : 'Tổng cột Vốn nộp trong Sổ giao dịch.';
+  $('#stat-cash').title = 'Vốn nộp theo sổ trừ tổng tiền đã mua. Đây là số dư theo dữ liệu nhập, không phải số dư xác nhận từ công ty chứng khoán.';
+  $('#public-notice').hidden = isLocal;
+  const repository = state.settings.repository;
+  $('#repo-link').href = `https://github.com/${repository}`;
+  $('#edit-online-link').href = `https://github.com/${repository}/edit/main/data/giao-dich.csv`;
+  $('#sync-button').innerHTML = isLocal ? `${icon('sync')}<span>Đồng bộ GitHub</span>` : `${icon('github')}<span>Mở GitHub</span>`;
+  $('#price-hint').textContent = isLocal ? 'Bấm vào ô giá để cập nhật • Đơn vị đồng / cổ phiếu' : 'Giá nhập tay • Không phải giá trực tiếp từ sàn';
+  $('#save-status').innerHTML = isLocal ? `<i></i>${state.git?.dirty ? 'Đã lưu máy · Chưa đồng bộ' : 'Đã lưu trên máy'}` : '<i></i>Bản công khai · Chỉ xem';
+  $('#save-status').classList.toggle('unsynced', Boolean(isLocal && state.git?.dirty));
+  $('.quick-row').hidden = !isLocal; $('#import-transactions').hidden = !isLocal;
+  $('#ticker-options').innerHTML = state.prices.map(row => `<option value="${escapeHTML(row.ma)}"></option>`).join('');
+  $('#quick-date').value ||= today(); updateQuickContribution();
+  renderHoldings(); renderComparison(); renderAllocation(); renderLedger();
+}
+
+function renderHoldings() {
+  const { holdings, totals: t } = portfolio;
+  $('#holdings-body').innerHTML = holdings.length ? holdings.map(item => {
+    const e = escapeHTML;
+    const priceCell = isLocal ? `<input class="price-input" data-price="${e(item.symbol)}" type="number" min="1" step="1" value="${item.price}" aria-label="Giá mới nhất ${e(item.symbol)}" title="${item.updatedAt ? `Cập nhật ${e(item.updatedAt)}` : 'Giá ban đầu do chủ danh mục cung cấp, chưa có ngày báo giá'}. Nhập giá theo đồng, Enter để lưu.">` : `<span class="price-static" title="${item.updatedAt ? `Cập nhật ${e(item.updatedAt)}` : 'Giá do chủ danh mục cung cấp; chưa có ngày báo giá'}">${money(item.price)}</span>`;
+    return `<tr><td><div class="holding-identity"><div class="ticker-logo" style="--ticker-color:${item.color}">${e(item.symbol)}</div><div><strong>${e(item.symbol)}</strong><small>${e(item.name)}</small></div></div></td><td class="numeric">${money(item.quantity)}</td><td class="numeric" title="Giá vốn bình quân ${money(item.averageCost)}đ / cổ phiếu">${money(item.cost)}</td><td class="numeric">${priceCell}</td><td class="numeric">${money(item.marketValue)}</td><td class="numeric" title="Khấu trừ dự tính ${percent(state.settings.sellDeductionRate)}">${money(item.netValue)}</td><td class="numeric ${direction(item.netProfit)}">${signedMoney(item.netProfit)}</td><td class="numeric"><span class="pnl-badge ${direction(item.roi)}">${signedPercent(item.roi)}</span></td><td class="numeric weight-cell"><span>${percent(item.weight, 1)}</span><span class="weight-track"><i style="width:${item.weight * 100}%"></i></span></td></tr>`;
+  }).join('') : '<tr><td colspan="9" class="empty-state">Danh mục đang trống. Thêm lần mua đầu tiên để bắt đầu.</td></tr>';
+  $('#holdings-footer').innerHTML = `<tr><td>TỔNG DANH MỤC</td><td class="numeric">${money(t.quantity)}</td><td class="numeric">${money(t.cost)}</td><td></td><td class="numeric">${money(t.marketValue)}</td><td class="numeric">${money(t.netValue)}</td><td class="numeric ${direction(t.netProfit)}">${signedMoney(t.netProfit)}</td><td class="numeric ${direction(t.roi)}">${signedPercent(t.roi)}</td><td class="numeric">${percent(t.marketValue ? 1 : 0, 1)}</td></tr>`;
+}
+
+function renderComparison() {
+  const holdings = portfolio.holdings;
+  if (!holdings.length) { $('#comparison-chart').innerHTML = '<div class="empty-state">Biểu đồ sẽ xuất hiện khi có giao dịch.</div>'; return; }
+  const width = Math.max(460, holdings.length * 90 + 65), height = 202, left = 52, bottom = 169, chartHeight = 141;
+  const maximum = Math.max(...holdings.flatMap(item => [item.cost, item.marketValue]), 1);
+  const magnitude = 10 ** Math.floor(Math.log10(maximum));
+  const maximumTick = Math.ceil(maximum / magnitude) * magnitude;
+  let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Vốn và giá trị hiện tại theo từng mã, đơn vị đồng">`;
+  for (let i = 0; i <= 4; i++) {
+    const y = bottom - chartHeight * i / 4;
+    const value = maximumTick * i / 4;
+    const label = value >= 1e9 ? `${Number((value / 1e9).toFixed(1))}tỷ` : value >= 1e6 ? `${Number((value / 1e6).toFixed(1))}tr` : value >= 1000 ? `${Number((value / 1000).toFixed(1))}k` : money(value);
+    svg += `<line x1="${left}" y1="${y}" x2="${width - 10}" y2="${y}" stroke="#edf0e6" stroke-width="1" ${i ? 'stroke-dasharray="3 5"' : ''}/><text x="${left - 13}" y="${y + 3}" text-anchor="end" fill="#a4ad98" font-size="8">${label}</text>`;
+  }
+  const slot = (width - left - 10) / holdings.length;
+  holdings.forEach((item, index) => {
+    const center = left + slot * (index + .5), barWidth = Math.min(28, slot / 4), gap = 5;
+    const costHeight = item.cost / maximumTick * chartHeight, marketHeight = item.marketValue / maximumTick * chartHeight;
+    svg += `<rect x="${center - barWidth - gap / 2}" y="${bottom - costHeight}" width="${barWidth}" height="${costHeight}" rx="4" fill="#e4e9db"><title>${escapeHTML(item.symbol)}: vốn ${money(item.cost)}đ</title></rect><rect x="${center + gap / 2}" y="${bottom - marketHeight}" width="${barWidth}" height="${marketHeight}" rx="4" fill="#3b6a56"><title>${escapeHTML(item.symbol)}: giá trị hiện tại ${money(item.marketValue)}đ</title></rect><text x="${center}" y="191" text-anchor="middle" fill="#718264" font-size="9" font-weight="500">${escapeHTML(item.symbol)}</text>`;
+  });
+  $('#comparison-chart').innerHTML = `${svg}</svg>`;
+  if (holdings.length > 7) { $('#comparison-chart').style.overflowX = 'auto'; $('#comparison-chart svg').style.minWidth = `${width}px`; }
+}
+
+function renderAllocation() {
+  const { holdings, totals } = portfolio;
+  const radius = 61, circumference = 2 * Math.PI * radius;
+  let offset = 0;
+  const arcs = holdings.map(item => {
+    const length = item.weight * circumference, visible = Math.max(0, length - 5);
+    const arc = `<circle cx="102.5" cy="82.5" r="${radius}" fill="none" stroke="${item.color}" stroke-width="17" stroke-dasharray="${visible} ${circumference - visible}" stroke-dashoffset="${-offset}" stroke-linecap="round"><title>${escapeHTML(item.symbol)}: ${percent(item.weight, 1)}</title></circle>`;
+    offset += length; return arc;
+  }).join('');
+  $('#allocation-chart').innerHTML = `<div class="allocation-chart-wrap"><svg viewBox="0 0 205 165" role="img" aria-label="Tỷ trọng ${holdings.map(item => `${escapeHTML(item.symbol)} ${percent(item.weight, 1)}`).join(', ')}"><circle cx="102.5" cy="82.5" r="${radius}" fill="none" stroke="#eff2e9" stroke-width="17"/>${arcs}</svg><div class="donut-center"><strong>${holdings.length.toString().padStart(2, '0')}</strong><span>mã cổ phiếu</span></div></div>`;
+  $('#allocation-legend').innerHTML = holdings.map(item => `<div class="allocation-legend-row"><i style="background:${item.color}"></i><span>${escapeHTML(item.symbol)}</span><small>${escapeHTML(item.name)}</small><b>${percent(item.weight, 1)}</b></div>`).join('') || '<span class="muted">Chưa có tài sản</span>';
+}
+
+function renderLedger() {
+  const query = $('#transaction-search').value.trim().toLowerCase();
+  const records = state.transactions.map((row, index) => ({ ...row, index })).reverse().filter(row => `${row.ma} ${row.ghi_chu} ${row.ngay}`.toLowerCase().includes(query));
+  $('#ledger-filter-count').textContent = `${records.length} / ${state.transactions.length} lần mua`;
+  $('#ledger-body').innerHTML = records.map(row => {
+    const date = row.ngay ? row.ngay.split('-').reverse().join('/') : '<span class="opening-badge">Đầu kỳ</span>';
+    const actions = isLocal ? `<span class="row-actions"><button type="button" class="icon-button" data-edit="${row.index}" title="Sửa lần mua ${escapeHTML(row.ma)}" aria-label="Sửa lần mua ${escapeHTML(row.ma)}">${icon('edit')}</button><button type="button" class="icon-button delete" data-delete="${row.index}" title="Xóa lần mua ${escapeHTML(row.ma)}" aria-label="Xóa lần mua ${escapeHTML(row.ma)}">${icon('trash')}</button></span>` : '<span class="muted">—</span>';
+    return `<tr><td>${date}</td><td><strong class="ledger-ticker">${escapeHTML(row.ma)}</strong></td><td class="numeric">${money(row.so_luong)}</td><td class="numeric">${money(row.tong_tien)}</td><td class="numeric">${money(row.von_nop)}</td><td class="ledger-note" title="${escapeHTML(row.ghi_chu)}">${escapeHTML(row.ghi_chu) || '—'}</td><td class="numeric">${actions}</td></tr>`;
+  }).join('') || '<tr><td class="empty-state" colspan="7">Chưa có lần mua phù hợp.</td></tr>';
+}
+
+function setView(view) {
+  currentView = view;
+  $$('[data-section]').forEach(section => { section.hidden = section.dataset.section !== view; });
+  $$('[data-view]').forEach(button => {
+    const active = button.dataset.view === view;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
+  });
+  $('#page-breadcrumb').textContent = view === 'overview' ? 'Tổng quan' : 'Sổ giao dịch';
+  $('#page-title').innerHTML = view === 'overview' ? 'Chậm mà chắc<span>.</span>' : 'Góp thêm mỗi ngày<span>.</span>';
+  $('#page-description').textContent = view === 'overview' ? 'Một khoản nhỏ mỗi ngày. Một tương lai rộng mở.' : 'Mọi lần mua đều là một bước trên hành trình của bạn.';
+  closeSidebar();
+}
+
+function closeSidebar() { $('#sidebar').classList.remove('open'); $('#sidebar-backdrop').hidden = true; $('#mobile-menu').setAttribute('aria-expanded', 'false'); }
+function showDialog(id) { $(id).showModal(); }
+function requireLocal() {
+  if (isLocal) return true;
+  toast('Bản công khai chỉ xem. Chạy MO-DASHBOARD.bat trên máy để sửa và đồng bộ, hoặc sửa CSV trên GitHub.');
+  return false;
+}
+
+async function persist(next, message) {
+  if (!requireLocal()) return false;
+  if (saving) throw new Error('Đang lưu thay đổi trước. Vui lòng chờ một chút.');
+  const valid = validateState(next);
+  saving = true;
+  $('#save-status').innerHTML = '<i></i>Đang lưu vào CSV…';
+  try {
+    state = await jsonRequest('./api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...valid, revision: state.revision }) });
+    render(); if (message) toast(message); return true;
+  } catch (error) {
+    $('#save-status').innerHTML = '<i></i>Chưa lưu thay đổi';
+    throw error;
+  } finally { saving = false; }
+}
+
+function defaultContribution(date) { return state.transactions.some(row => row.ngay && row.ngay === date) ? 0 : state.settings.dailyBudget; }
+function updateQuickContribution() { if (state) $('#quick-capital').value = defaultContribution($('#quick-date').value); }
+
+function openTransaction(index = null, draft = null) {
+  if (!state) return;
+  if (!requireLocal()) { showDialog('#help-dialog'); return; }
+  const form = $('#transaction-form');
+  transactionFromQuick = index == null && draft != null;
+  form.reset(); $('#transaction-error').hidden = true;
+  form.elements.index.value = index ?? '';
+  $('#transaction-title').textContent = index == null ? 'Ghi lần mua mới' : 'Sửa lần mua';
+  const row = index == null ? { ngay: today(), von_nop: defaultContribution(today()), ...draft } : state.transactions[index];
+  for (const key of TRANSACTION_HEADERS) if (row[key] != null) form.elements[key].value = row[key];
+  form.elements.gia.value = state.prices.find(price => price.ma === String(row.ma).toUpperCase())?.gia ?? '';
+  showDialog('#transaction-dialog');
+}
+
+function formError(id, error) { $(id).textContent = error.message; $(id).hidden = false; }
+
+function confirmAction(title, description, callback, label = 'Tiếp tục') {
+  $('#confirm-title').textContent = title; $('#confirm-description').textContent = description;
+  const button = $('#confirm-action'); button.textContent = label; button.disabled = false;
+  button.onclick = async () => {
+    button.disabled = true;
+    try { await callback(); $('#confirm-dialog').close(); }
+    catch (error) { toast(error.message, true); }
+    finally { button.disabled = false; }
+  };
+  showDialog('#confirm-dialog');
+}
+
+function download(name, source, mime = 'text/csv;charset=utf-8') {
+  const url = URL.createObjectURL(new Blob(['\uFEFF', source], { type: mime }));
+  const link = document.createElement('a'); link.href = url; link.download = name; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+$$('[data-view]').forEach(button => button.addEventListener('click', () => setView(button.dataset.view)));
+$$('[data-close]').forEach(button => button.addEventListener('click', () => button.closest('dialog').close()));
+$$('dialog').forEach(dialog => dialog.addEventListener('click', event => { if (event.target === dialog) { const rect = dialog.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close(); } }));
+$('#mobile-menu').addEventListener('click', () => { const open = $('#sidebar').classList.toggle('open'); $('#sidebar-backdrop').hidden = !open; $('#mobile-menu').setAttribute('aria-expanded', String(open)); });
+$('#sidebar-backdrop').addEventListener('click', closeSidebar);
+document.addEventListener('keydown', event => { if (event.key === 'Escape') closeSidebar(); });
+$('#open-help').addEventListener('click', () => { closeSidebar(); showDialog('#help-dialog'); });
+$('#add-transaction').addEventListener('click', () => openTransaction());
+$('#refresh-data').addEventListener('click', () => { if (!saving) loadData(true); });
+$('#transaction-search').addEventListener('input', () => { if (state) renderLedger(); });
+$('#quick-date').addEventListener('change', updateQuickContribution);
+
+$('#holdings-body').addEventListener('keydown', event => { if (event.target.matches('[data-price]') && event.key === 'Enter') { event.preventDefault(); event.target.blur(); } });
+$('#holdings-body').addEventListener('change', async event => {
+  const input = event.target;
+  if (!input.matches('[data-price]') || !isLocal) return;
+  const row = state.prices.find(price => price.ma === input.dataset.price), value = Number(input.value);
+  if (value === row.gia) return;
+  const next = structuredClone(state);
+  Object.assign(next.prices.find(price => price.ma === row.ma), { gia: value, cap_nhat: today() });
+  input.disabled = true;
+  try { await persist(next, `Đã cập nhật ${row.ma}: ${money(value)}đ / CP.`); }
+  catch (error) { input.value = row.gia; input.disabled = false; toast(error.message, true); }
+});
+
+$('#transaction-form').elements.ma.addEventListener('input', event => {
+  event.target.value = event.target.value.toUpperCase();
+  const price = state?.prices.find(row => row.ma === event.target.value.trim());
+  $('#transaction-form').elements.gia.value = price?.gia ?? '';
+});
+$('#transaction-form').elements.ngay.addEventListener('change', event => { if (!$('#transaction-form').elements.index.value) $('#transaction-form').elements.von_nop.value = defaultContribution(event.target.value); });
+$('#transaction-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget, fields = Object.fromEntries(new FormData(form)), next = structuredClone(state);
+  const row = Object.fromEntries(TRANSACTION_HEADERS.map(key => [key, fields[key]]));
+  row.ma = row.ma.trim().toUpperCase();
+  const oldPrice = next.prices.find(price => price.ma === row.ma);
+  if (!oldPrice) next.prices.push({ ma: row.ma, gia: fields.gia, cap_nhat: today() });
+  else if (Number(fields.gia) !== oldPrice.gia) Object.assign(oldPrice, { gia: fields.gia, cap_nhat: today() });
+  if (fields.index === '') next.transactions.push(row); else next.transactions[Number(fields.index)] = row;
+  const submit = form.querySelector('[type=submit]'); submit.disabled = true;
+  try {
+    if (await persist(next, fields.index === '' ? 'Đã ghi thêm một lần mua. Danh mục đã cộng dồn.' : 'Đã lưu thay đổi lần mua.')) {
+      $('#transaction-dialog').close();
+      if (transactionFromQuick) { $('#quick-form').reset(); $('#quick-date').value = today(); updateQuickContribution(); }
+    }
+  } catch (error) { formError('#transaction-error', error); }
+  finally { submit.disabled = false; }
+});
+
+$('#quick-form').addEventListener('submit', async event => {
+  event.preventDefault(); if (!requireLocal()) return;
+  const form = event.currentTarget, fields = Object.fromEntries(new FormData(form));
+  fields.ma = fields.ma.trim().toUpperCase();
+  if (!state.prices.some(row => row.ma === fields.ma)) { openTransaction(null, fields); return; }
+  const next = structuredClone(state); next.transactions.push(fields);
+  const submit = $('[form=quick-form][type=submit]'); submit.disabled = true;
+  try {
+    await persist(next, 'Đã thêm một dòng. Toàn bộ danh mục đã cập nhật.');
+    form.reset(); $('#quick-date').value = today(); updateQuickContribution();
+  } catch (error) { toast(error.message, true); }
+  finally { submit.disabled = false; }
+});
+
+$('#ledger-body').addEventListener('click', event => {
+  const edit = event.target.closest('[data-edit]'), remove = event.target.closest('[data-delete]');
+  if (edit) openTransaction(Number(edit.dataset.edit));
+  if (remove && requireLocal()) {
+    const index = Number(remove.dataset.delete), row = state.transactions[index];
+    confirmAction('Xóa lần mua này?', `${row.ma} · ${row.so_luong} cổ phiếu · ${money(row.tong_tien)}đ. Vốn nộp của dòng này cũng được xóa. Bản sao dữ liệu trước khi sửa được giữ trên máy.`, async () => { const next = structuredClone(state); next.transactions.splice(index, 1); await persist(next, 'Đã xóa lần mua và tính lại danh mục.'); }, 'Xóa lần mua');
+  }
+});
+
+$('#open-settings').addEventListener('click', () => {
+  if (!state) return; closeSidebar();
+  const form = $('#settings-form');
+  form.elements.dailyBudget.value = state.settings.dailyBudget;
+  form.elements.sellDeductionPercent.value = Number((state.settings.sellDeductionRate * 100).toFixed(6));
+  $$('input,button[type=submit]', form).forEach(element => { element.disabled = !isLocal; });
+  $('#settings-error').hidden = true; showDialog('#settings-dialog');
+});
+$('#settings-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget, next = structuredClone(state), submit = form.querySelector('[type=submit]');
+  next.settings.dailyBudget = form.elements.dailyBudget.value;
+  next.settings.sellDeductionRate = Number(form.elements.sellDeductionPercent.value) / 100; submit.disabled = true;
+  try { if (await persist(next, 'Đã lưu cài đặt danh mục.')) $('#settings-dialog').close(); }
+  catch (error) { formError('#settings-error', error); }
+  finally { submit.disabled = false; }
+});
+
+$('#sync-button').addEventListener('click', async () => {
+  if (!state || saving) return;
+  if (!isLocal) { window.open(`https://github.com/${state.settings.repository}`, '_blank', 'noopener'); return; }
+  const button = $('#sync-button'); saving = true; button.disabled = true;
+  button.innerHTML = `${icon('sync')}<span>Đang đồng bộ…</span>`;
+  try {
+    const result = await jsonRequest('./api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: state.revision }) });
+    state = result; render(); toast(result.message);
+  } catch (error) { toast(`Chưa đồng bộ được. ${error.message}`, true); button.innerHTML = `${icon('sync')}<span>Thử đồng bộ lại</span>`; }
+  finally { saving = false; button.disabled = false; }
+});
+
+$('#export-transactions').addEventListener('click', () => { if (state) download(`giao-dich-${today()}.csv`, toCSV(TRANSACTION_HEADERS, state.transactions, true)); });
+$('#export-holdings').addEventListener('click', () => {
+  if (!portfolio) return;
+  const headers = ['Ma CP', 'Tong SL dang giu', 'Tong tien da bo ra (+phi)', 'Gia moi nhat', 'Tong gia tri theo gia moi', 'Thuc nhan (-phi ban/thue)', 'Lai/Lo rong (VND)', '% Lai/Lo tren von', 'Ty trong tai san'];
+  const make = (symbol, item, price = '') => Object.fromEntries(headers.map((header, index) => [header, [symbol, item.quantity, roundMoney(item.cost), price, roundMoney(item.marketValue), roundMoney(item.netValue), roundMoney(item.netProfit), percent(item.roi), percent(item.weight ?? (item.marketValue ? 1 : 0), 1)][index]]));
+  download(`danh-muc-${today()}.csv`, toCSV(headers, [...portfolio.holdings.map(item => make(item.symbol, item, item.price)), make('TONG', portfolio.totals)], true));
+});
+$('#import-transactions').addEventListener('click', () => { if (requireLocal()) { $('#csv-file').value = ''; $('#csv-file').click(); } });
+$('#csv-file').addEventListener('change', async event => {
+  const file = event.target.files[0]; if (!file) return;
+  try {
+    const parsed = parseCSV(await file.text());
+    for (const header of ['ngay', 'ma', 'so_luong', 'tong_tien']) if (!parsed.headers.includes(header)) throw new Error(`File thiếu cột ${header}. Hãy dùng file xuất từ Sổ giao dịch làm mẫu.`);
+    const next = structuredClone(state); next.transactions = parsed.records;
+    pendingImport = validateState(next);
+    const totals = calculatePortfolio(pendingImport).totals;
+    confirmAction('Thay sổ bằng file CSV?', `${file.name}: ${pendingImport.transactions.length} dòng, tổng tiền mua ${money(totals.cost)}đ. Thao tác thay toàn bộ sổ hiện tại; bản sao trước khi thay được lưu trên máy.`, async () => { await persist(pendingImport, 'Đã nhập sổ giao dịch từ CSV.'); pendingImport = null; }, 'Nhập và thay sổ');
+  } catch (error) { toast(error.message, true); }
+});
+
+$('#today-label').textContent = new Intl.DateTimeFormat('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
+setView('overview');
+loadData();

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "dailyBudget": 100000,
+  "sellDeductionRate": 0.002,
+  "repository": "shirmtry/chung-khoan-100k",
+  "companies": {
+    "LPB": { "name": "LPBank", "sector": "Ngân hàng", "color": "#245c4b" },
+    "HPG": { "name": "Hòa Phát", "sector": "Thép", "color": "#91b5a1" },
+    "CTG": { "name": "VietinBank", "sector": "Ngân hàng", "color": "#c8ad77" }
+  }
+}

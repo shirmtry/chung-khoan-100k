@@ -1,0 +1,87 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import net from 'node:net';
+import { fixtureFiles } from './fixtures.mjs';
+
+const run = promisify(execFile);
+const project = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+let fixture, origin, child;
+const api = async (route, body, headers = {}) => {
+  const response = await fetch(`${origin}${route}`, body === undefined ? {} : { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  return { status: response.status, body: await response.json() };
+};
+const git = args => run('git', args, { cwd: fixture, windowsHide: true });
+
+before(async () => {
+  await mkdir(path.join(project, '.local'), { recursive: true });
+  fixture = await mkdtemp(path.join(project, '.local', 'integration-'));
+  for (const name of ['server.mjs', 'lib', 'index.html', 'styles.css', 'app.js', 'assets', '.gitignore']) await cp(path.join(project, name), path.join(fixture, name), { recursive: true });
+  await mkdir(path.join(fixture, 'data'));
+  for (const [index, name] of ['giao-dich.csv', 'gia.csv', 'cai-dat.json'].entries()) await writeFile(path.join(fixture, 'data', name), fixtureFiles[index], 'utf8');
+  const listener = net.createServer();
+  await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
+  const port = listener.address().port; await new Promise(resolve => listener.close(resolve));
+  origin = `http://127.0.0.1:${port}`;
+  child = spawn(process.execPath, ['server.mjs'], { cwd: fixture, env: { ...process.env, PORT: String(port) }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Server không khởi động')), 10000);
+    child.stdout.on('data', data => { if (data.toString().includes(origin)) { clearTimeout(timeout); resolve(); } });
+    child.once('error', reject); child.once('exit', code => { clearTimeout(timeout); reject(new Error(`Server dừng ${code}`)); });
+  });
+});
+after(() => { child?.kill(); });
+
+test('phục vụ dashboard và CSV, chặn đường dẫn riêng và nguồn web lạ', async () => {
+  assert.equal((await fetch(origin)).status, 200);
+  assert.equal((await fetch(`${origin}/data/giao-dich.csv`)).status, 200);
+  assert.equal((await fetch(`${origin}/.git/config`)).status, 404);
+  const state = (await api('/api/state')).body;
+  assert.equal(state.transactions.length, 3);
+  assert.equal((await api('/api/state', state, { Origin: 'https://example.com' })).status, 403);
+  assert.equal((await api('/api/state', state, { 'Content-Type': 'text/plain' })).status, 415);
+});
+
+test('lưu CSV và bản sao; từ chối revision cũ và dữ liệu sai', async () => {
+  const state = (await api('/api/state')).body;
+  const updated = structuredClone(state); updated.prices[0].gia = 32000;
+  const saved = await api('/api/state', updated);
+  assert.equal(saved.status, 200);
+  assert.notEqual(saved.body.revision, state.revision);
+  assert.match(await readFile(path.join(fixture, 'data/gia.csv'), 'utf8'), /LPB,32000/);
+  assert.ok((await readdir(path.join(fixture, '.local/backups'))).length >= 1);
+  assert.equal((await api('/api/state', state)).status, 409);
+  saved.body.transactions[0].so_luong = -1;
+  assert.equal((await api('/api/state', saved.body)).status, 400);
+});
+
+test('hai lần lưu đồng thời cùng revision chỉ nhận một lần', async () => {
+  const state = (await api('/api/state')).body;
+  const left = structuredClone(state), right = structuredClone(state);
+  left.prices[0].gia = 33000; right.prices[0].gia = 34000;
+  const result = await Promise.all([api('/api/state', left), api('/api/state', right)]);
+  assert.deepEqual(result.map(item => item.status).sort(), [200, 409]);
+});
+
+test('đồng bộ Git commit đúng dữ liệu và push được tới remote', async () => {
+  const remote = path.join(fixture, '.local', 'remote.git');
+  await run('git', ['init', '--bare', remote], { windowsHide: true });
+  await git(['init', '-b', 'main']);
+  await git(['config', 'user.name', 'Dashboard Test']);
+  await git(['config', 'user.email', 'test@example.invalid']);
+  await git(['add', '.']); await git(['commit', '-m', 'Fixture']);
+  await git(['remote', 'add', 'origin', remote]); await git(['push', '-u', 'origin', 'main']);
+  const state = (await api('/api/state')).body;
+  state.transactions.push({ ngay: '2026-12-29', ma: 'HPG', so_luong: 1, tong_tien: 18300, von_nop: 100000, ghi_chu: 'Kiểm tra đồng bộ' });
+  const saved = await api('/api/state', state);
+  assert.equal(saved.status, 200);
+  const result = await api('/api/sync', { revision: saved.body.revision });
+  assert.equal(result.status, 200, result.body.error);
+  assert.equal(result.body.git.dirty, false);
+  const { stdout } = await run('git', ['--git-dir', remote, 'show', 'main:data/giao-dich.csv'], { windowsHide: true });
+  assert.match(stdout, /Kiểm tra đồng bộ/);
+});
