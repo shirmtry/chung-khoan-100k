@@ -1,5 +1,5 @@
 import { calculatePortfolio, stateFromFiles, validateState, defaultContribution as suggestedContribution, toCSV, parseCSV, TRANSACTION_HEADERS, money, percent, today, roundMoney } from './lib/portfolio.mjs';
-import { fetchMarketPrices, applyMarketQuotes } from './lib/market-prices.mjs';
+import { fetchSnapshotPrices, applyMarketQuotes } from './lib/market-prices.mjs';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
@@ -89,11 +89,12 @@ function render() {
   $('#repo-link').href = `https://github.com/${repository}`;
   $('#edit-online-link').href = `https://github.com/${repository}/edit/main/data/giao-dich.csv`;
   $('#sync-button').innerHTML = isLocal ? `${icon('sync')}<span>Đồng bộ GitHub</span>` : `${icon('github')}<span>Mở GitHub</span>`;
-  $('#price-hint').textContent = state.settings.autoPrices ? 'Tự lấy giá VNDIRECT mỗi 60 giây khi mở trang · Giá có thể trễ' : 'Giá lưu trong sổ · Đơn vị đồng / cổ phiếu';
-  const marketPrices = state.prices.filter(row => row.nguon === 'VNDIRECT');
+  $('#price-hint').textContent = state.settings.autoPrices ? 'Tự lấy giá thị trường mỗi 60 giây khi mở trang · Giá có thể trễ' : 'Giá lưu trong sổ · Đơn vị đồng / cổ phiếu';
+  const marketPrices = state.prices.filter(row => row.nguon);
+  const sources = [...new Set(marketPrices.map(row => row.nguon))].join(' / ');
   const lastFetch = marketPrices.map(row => row.lay_luc).filter(Boolean).sort().at(-1);
-  $('#quote-status').textContent = quoteStatus || (lastFetch ? `VNDIRECT · Lấy lúc ${new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(lastFetch))}` : 'Chưa lấy giá tự động');
-  $('#price-source-badge').innerHTML = `<i></i>${marketPrices.length ? 'Giá VNDIRECT' : 'Giá nhập tay'}`;
+  $('#quote-status').textContent = quoteStatus || (lastFetch ? `${sources} · Lấy lúc ${new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(lastFetch))}` : 'Chưa lấy giá tự động');
+  $('#price-source-badge').innerHTML = `<i></i>${marketPrices.length ? `Giá ${escapeHTML(sources)}` : 'Giá nhập tay'}`;
   $('#save-status').innerHTML = isLocal ? `<i></i>${state.git?.dirty ? 'Đã lưu máy · Chưa đồng bộ' : 'Đã lưu trên máy'}` : '<i></i>Bản công khai · Chỉ xem';
   $('#save-status').classList.toggle('unsynced', Boolean(isLocal && state.git?.dirty));
   $('.quick-row').hidden = !isLocal; $('#import-transactions').hidden = !isLocal;
@@ -107,7 +108,7 @@ function renderHoldings() {
   const { holdings, totals: t } = portfolio;
   $('#holdings-body').innerHTML = holdings.length ? holdings.map(item => {
     const e = escapeHTML;
-    const priceCell = isLocal ? `<input class="price-input" data-price="${e(item.symbol)}" type="number" min="1" step="1" value="${item.price ?? ''}" placeholder="Chưa nhập" aria-label="Giá mới nhất ${e(item.symbol)}" title="${item.updatedAt ? `Cập nhật ${e(item.updatedAt)}` : 'Giá nhập tay, chưa có ngày báo giá'}. Nhập giá theo đồng, Enter để lưu.">` : `<span class="price-static" title="${item.updatedAt ? `Cập nhật ${e(item.updatedAt)}` : 'Giá do chủ danh mục cung cấp; chưa có ngày báo giá'}">${money(item.price)}</span>`;
+    const priceCell = isLocal ? `<input class="price-input" data-price="${e(item.symbol)}" type="number" min="1" step="1" value="${item.price ?? ''}" placeholder="Chưa nhập" aria-label="Giá mới nhất ${e(item.symbol)}" title="${item.updatedAt ? `Cập nhật ${e(item.updatedAt)}` : 'Giá nhập tay, chưa có ngày báo giá'}. Nhập giá theo đồng, Enter để lưu.">` : `<span class="price-static" title="${item.updatedAt ? `Cập nhật ${e(item.updatedAt)}` : item.source ? `Nguồn ${e(item.source)}; chỉ có thời điểm lấy, chưa xác nhận ngày phiên` : 'Giá nhập tay; chưa có ngày báo giá'}">${money(item.price)}</span>`;
     return `<tr><td><div class="holding-identity"><div class="ticker-logo" style="--ticker-color:${item.color}">${e(item.symbol)}</div><div><strong>${e(item.symbol)}</strong><small>${e(item.name)}</small></div></div></td><td class="numeric">${money(item.quantity)}</td><td class="numeric" title="Giá vốn bình quân ${money(item.averageCost)}đ / cổ phiếu">${money(item.cost)}</td><td class="numeric">${priceCell}</td><td class="numeric">${money(item.marketValue)}</td><td class="numeric" title="Khấu trừ dự tính ${percent(state.settings.sellDeductionRate)}">${money(item.netValue)}</td><td class="numeric ${direction(item.netProfit)}">${signedMoney(item.netProfit)}</td><td class="numeric"><span class="pnl-badge ${direction(item.roi)}">${signedPercent(item.roi)}</span></td><td class="numeric weight-cell"><span>${percent(item.weight, 1)}</span><span class="weight-track"><i style="width:${item.weight * 100}%"></i></span></td></tr>`;
   }).join('') : '<tr><td colspan="9" class="empty-state">Danh mục đang trống. Thêm lần mua đầu tiên để bắt đầu.</td></tr>';
   $('#holdings-footer').innerHTML = `<tr><td>TỔNG DANH MỤC</td><td class="numeric">${money(t.quantity)}</td><td class="numeric">${money(t.cost)}</td><td></td><td class="numeric">${money(t.marketValue)}</td><td class="numeric">${money(t.netValue)}</td><td class="numeric ${direction(t.netProfit)}">${signedMoney(t.netProfit)}</td><td class="numeric ${direction(t.roi)}">${signedPercent(t.roi)}</td><td class="numeric">${percent(t.marketValue == null ? null : t.marketValue ? 1 : 0, 1)}</td></tr>`;
@@ -228,7 +229,7 @@ function formError(id, error) { $(id).textContent = error.message; $(id).hidden 
 function openPrices() {
   if (!state) return;
   $('#price-error').hidden = true;
-  $('#price-rows').innerHTML = state.prices.map(row => `<label class="price-editor-row"><span><strong>${escapeHTML(row.ma)}</strong><small>${row.cap_nhat ? `Cập nhật ${escapeHTML(row.cap_nhat.split('-').reverse().join('/'))}` : 'Chưa có ngày báo giá'}</small></span><input name="${escapeHTML(row.ma)}" aria-label="Giá ${escapeHTML(row.ma)}" type="number" min="1" step="1" value="${row.gia ?? ''}" placeholder="Chưa nhập" ${isLocal ? '' : 'readonly'}></label>`).join('');
+  $('#price-rows').innerHTML = state.prices.map(row => `<label class="price-editor-row"><span><strong>${escapeHTML(row.ma)}</strong><small>${row.cap_nhat ? `Cập nhật ${escapeHTML(row.cap_nhat.split('-').reverse().join('/'))}` : row.nguon ? `Nguồn ${escapeHTML(row.nguon)} · Không có ngày phiên` : 'Chưa có ngày báo giá'}</small></span><input name="${escapeHTML(row.ma)}" aria-label="Giá ${escapeHTML(row.ma)}" type="number" min="1" step="1" value="${row.gia ?? ''}" placeholder="Chưa nhập" ${isLocal ? '' : 'readonly'}></label>`).join('');
   $('#price-save').hidden = !isLocal || !state.prices.length;
   $('#price-online-link').hidden = isLocal;
   $('#price-online-link').href = `https://github.com/${state.settings.repository}/edit/main/data/gia.csv`;
@@ -240,7 +241,7 @@ async function refreshMarketPrices(notify = false) {
   if (!state || saving || updatingPrices || document.querySelector('dialog[open]')) return;
   updatingPrices = true;
   const button = $('#fetch-prices'), previous = state;
-  button.disabled = true; $('#quote-status').textContent = 'Đang lấy giá VNDIRECT…';
+  button.disabled = true; $('#quote-status').textContent = 'Đang lấy giá thị trường…';
   try {
     let errors;
     if (isLocal) {
@@ -248,7 +249,7 @@ async function refreshMarketPrices(notify = false) {
       const result = await jsonRequest('./api/prices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: state.revision }) });
       state = result; errors = result.quoteErrors || [];
     } else {
-      const result = await fetchMarketPrices([...new Set(state.transactions.map(row => row.ma))]);
+      const result = await fetchSnapshotPrices([...new Set(state.transactions.map(row => row.ma))]);
       if (!result.quotes.length && state.transactions.length) throw new Error('Nguồn giá chưa phản hồi.');
       if (state !== previous) return;
       state = applyMarketQuotes(state, result.quotes); errors = result.errors;
@@ -259,7 +260,7 @@ async function refreshMarketPrices(notify = false) {
       quoteStatus = `Giữ giá đang lưu cho: ${errors.map(error => error.symbol).join(', ')}. Các mã còn lại đã cập nhật.`;
       $('#quote-status').textContent = quoteStatus;
     }
-    if (notify) toast(errors.length ? quoteStatus : 'Đã lấy giá VNDIRECT và tính lại danh mục.');
+    if (notify) toast(errors.length ? quoteStatus : 'Đã lấy giá thị trường và tính lại danh mục.');
   } catch (error) {
     quoteStatus = 'Chưa lấy được giá mới · Đang dùng giá lưu gần nhất';
     $('#quote-status').textContent = quoteStatus;

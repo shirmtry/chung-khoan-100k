@@ -4,9 +4,9 @@ Dashboard theo dõi cổ phiếu bằng tiếng Việt, có bảng danh mục, b
 
 **Mở bản web:** https://shirmtry.github.io/chung-khoan-100k/
 
-Giá danh mục tự lấy từ **VNDIRECT** khi mở trang và mỗi 60 giây khi trang đang hiện. Nút **Lấy giá tự động** cập nhật ngay. Giá có thể trễ; thời điểm lấy xuất hiện dưới tiêu đề bảng, ngày phiên có trong ô giá và bảng chỉnh giá. Nếu nguồn lỗi, giữ giá lưu gần nhất.
+Trên web công khai, giá danh mục tự lấy từ **VPS** khi mở trang và mỗi 60 giây khi trang đang hiện. Bản trên máy và lịch lưu GitHub lấy từ **VNDIRECT**. Nút **Lấy giá tự động** cập nhật ngay. Giá có thể trễ; thời điểm lấy xuất hiện dưới tiêu đề bảng. VNDIRECT có ngày phiên; snapshot VPS không có ngày phiên nên để trống ngày này, không tự suy ra từ ngày lấy. Nếu nguồn lỗi, giữ giá lưu gần nhất.
 
-GitHub Actions tự lưu bảng giá mỗi khoảng 15 phút, từ 09:07 đến 15:52 giờ Việt Nam, thứ Hai–thứ Sáu, và triển khai lại trang. Lịch GitHub có thể chạy trễ. Có thể chạy ngay workflow **Tự cập nhật giá cổ phiếu** trong tab Actions. Dữ liệu nguồn dùng nghìn đồng, được đổi sang đồng / cổ phiếu trước khi lưu.
+GitHub Actions lấy từ VNDIRECT và tự lưu bảng giá mỗi khoảng 15 phút, từ 09:07 đến 15:52 giờ Việt Nam, thứ Hai–thứ Sáu, và triển khai lại trang. Lịch GitHub có thể chạy trễ. Có thể chạy ngay workflow **Tự cập nhật giá cổ phiếu** trong tab Actions. Dữ liệu nguồn dùng nghìn đồng, được đổi sang đồng / cổ phiếu trước khi lưu.
 
 ![Dashboard Góp](assets/dashboard.png)
 
@@ -21,7 +21,7 @@ GitHub Actions tự lưu bảng giá mỗi khoảng 15 phút, từ 09:07 đến 
 Cần Node.js 20 trở lên để chạy bản nhập liệu trên máy; không cần `npm install`. Đồng bộ dùng Git và tài khoản GitHub đã đăng nhập trên máy. Để lưu được dữ liệu, giữ cửa sổ chạy dashboard mở.
 
 **Bản web công khai chỉ đọc dữ liệu.** Không chứa token và không có quyền ghi vào GitHub. Nút **Thêm dòng trên GitHub** mở trình sửa CSV để chủ repo chỉnh và commit trực tiếp. Sau đó bấm **Đọc lại** trên dashboard.
-Giá thị trường vẫn tự làm mới trên trang công khai; việc lưu bảng giá vào repo do workflow thực hiện. Bản trên máy có thể lưu giá lấy được bằng API nội bộ. Tắt **Tự lấy giá VNDIRECT** trong Cài đặt nếu muốn dùng riêng giá tự nhập.
+Giá thị trường vẫn tự làm mới trên trang công khai; việc lưu bảng giá vào repo do workflow thực hiện. Bản trên máy có thể lưu giá lấy được bằng API nội bộ. Tắt **Tự lấy giá thị trường** trong Cài đặt nếu muốn dùng riêng giá tự nhập.
 Nút **Chỉnh sửa giá** trên bản công khai có liên kết **Sửa giá trên GitHub**, mở đúng file `data/gia.csv`.
 
 Ngân sách tự cộng **100.000đ mỗi ngày từ 30/12/2026**, tính cả hôm nay, cuối tuần và ngày không mua. Đổi ngày bắt đầu và mức tiền trong **Cài đặt danh mục**. Ngày 30/12 có 100.000đ ngân sách mới; ngày 31/12 có tổng 200.000đ, cộng với vốn đầu kỳ và vốn nộp thêm trong sổ. Mở lại hoặc mua nhiều lần cùng ngày sẽ không cộng trùng. Ứng dụng đang mở tự cập nhật ngân sách khi sang ngày mới. Đây là kế hoạch ngân sách, không phải giao dịch nạp tiền vào tài khoản chứng khoán.
@@ -87,7 +87,7 @@ Các số dưới đây minh họa riêng ba khoản đầu kỳ. Tổng danh m�
 
 Tính từ số gốc rồi làm tròn đến đồng, trường hợp nửa đồng làm tròn ra xa số 0. Ví dụ lỗ HPG −432,5đ hiển thị −433đ. Tổng thực nhận hiển thị 268.911đ; cộng ba ô thực nhận đã làm tròn có thể chênh 1đ.
 
-Giá mới nhất lấy từ VNDIRECT, có thể trễ so với giao dịch thực tế. Dashboard không tự mua cổ phiếu và không dùng giá mới nhất để suy ra tiền mua trong quá khứ. Biểu đồ cột so sánh vốn với định giá hiện tại; phần chưa có dữ liệu được đánh dấu. Chưa đủ giá của các mã thì biểu đồ tỷ trọng chờ bổ sung. Ngân sách cộng theo ngày lịch, độc lập với số lần mua; tính từ ngày bắt đầu đã chọn, không tạo thêm dòng giao dịch. Đổi mức tiền mỗi ngày hoặc ngày bắt đầu sẽ tính lại toàn bộ phần ngân sách tự cộng; vốn nộp từng dòng trong sổ giữ nguyên.
+Giá mới nhất lấy từ VPS trên web công khai và VNDIRECT cho bản lưu GitHub/bản trên máy, có thể trễ so với giao dịch thực tế. Dashboard không tự mua cổ phiếu và không dùng giá mới nhất để suy ra tiền mua trong quá khứ. Biểu đồ cột so sánh vốn với định giá hiện tại; phần chưa có dữ liệu được đánh dấu. Chưa đủ giá của các mã thì biểu đồ tỷ trọng chờ bổ sung. Ngân sách cộng theo ngày lịch, độc lập với số lần mua; tính từ ngày bắt đầu đã chọn, không tạo thêm dòng giao dịch. Đổi mức tiền mỗi ngày hoặc ngày bắt đầu sẽ tính lại toàn bộ phần ngân sách tự cộng; vốn nộp từng dòng trong sổ giữ nguyên.
 
 ## File cần biết
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stateFromFiles, toCSV, PRICE_HEADERS } from '../lib/portfolio.mjs';
-import { fetchMarketPrices, parseMarketHistory, applyMarketQuotes } from '../lib/market-prices.mjs';
+import { fetchMarketPrices, fetchSnapshotPrices, parseMarketHistory, applyMarketQuotes } from '../lib/market-prices.mjs';
 import { fixtureFiles } from './fixtures.mjs';
 
 const now = new Date('2026-12-30T03:00:00.000Z');
@@ -63,4 +63,34 @@ test('phản hồi cũ không ghi đè giá có ngày hoặc thời điểm mớ
   assert.equal(applyMarketQuotes(state, [yesterday]).prices[0].gia, 40000);
   const earlier = { ...parseMarketHistory('LPB', history, now), lay_luc: '2026-12-30T02:00:00.000Z' };
   assert.equal(applyMarketQuotes(state, [earlier]).prices[0].gia, 40000);
+});
+
+test('snapshot VPS lấy đúng giá khớp và chỉ ghi thời điểm lấy khi nguồn không có ngày phiên', async () => {
+  const fetchImpl = async url => {
+    assert.equal(url, 'https://bgapidatafeed.vps.com.vn/getliststockdata/LPB,CMG');
+    return { ok: true, json: async () => [{ sym: 'LPB', boardId: 'G1', lastPrice: 31.55, r: 32 }, { sym: 'CMG', boardId: 'G1', lastPrice: 17.75 }] };
+  };
+  const { quotes, errors } = await fetchSnapshotPrices(['lpb', 'LPB', 'CMG'], { fetchImpl, now });
+  assert.equal(quotes[0].gia, 31550);
+  assert.equal(quotes[1].gia, 17750);
+  assert.equal(quotes[0].nguon, 'VPS');
+  assert.equal(quotes[0].cap_nhat, '');
+  assert.equal(quotes[0].lay_luc, now.toISOString());
+  assert.deepEqual(errors, []);
+  const state = stateFromFiles(...fixtureFiles);
+  state.prices[0].cap_nhat = '2026-12-29';
+  assert.equal(applyMarketQuotes(state, quotes).prices[0].nguon, 'VPS');
+  assert.equal(applyMarketQuotes(state, quotes).prices[0].cap_nhat, '');
+});
+
+test('snapshot thiếu mã hoặc giá khớp không hợp lệ giữ giá cũ thay vì dùng giá tham chiếu', async () => {
+  for (const value of [0, -1, '', null, 'ATC']) {
+    const result = await fetchSnapshotPrices(['LPB', 'CMG'], { now, fetchImpl: async () => ({ ok: true, json: async () => [{ sym: 'LPB', lastPrice: value, r: 31.55 }] }) });
+    assert.equal(result.quotes.length, 0);
+    assert.equal(result.errors.length, 2);
+  }
+  await assert.rejects(fetchSnapshotPrices(['LPB'], { now, fetchImpl: async () => ({ ok: false, status: 503 }) }), /503/);
+  await assert.rejects(fetchSnapshotPrices(['LPB'], { now, fetchImpl: async () => ({ ok: true, json: async () => ({}) }) }), /bảng giá hợp lệ/);
+  await assert.rejects(fetchSnapshotPrices(['bad/../']), /Mã/);
+  assert.deepEqual(await fetchSnapshotPrices([]), { quotes: [], errors: [] });
 });
