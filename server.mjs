@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { stateFromFiles, validateState, toCSV, TRANSACTION_HEADERS, PRICE_HEADERS } from './lib/portfolio.mjs';
+import { fetchMarketPrices, applyMarketQuotes } from './lib/market-prices.mjs';
 
 const run = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -78,6 +79,16 @@ async function synchronize(input) {
   return { ...await readState(), git: await gitStatus(), mode: 'local', message: 'Đã đẩy dữ liệu lên GitHub. Bản web sẽ cập nhật sau khi triển khai xong.' };
 }
 
+async function refreshPrices(input) {
+  const state = await readState();
+  if (input.revision !== state.revision) { const error = new Error('Dữ liệu đã đổi. Bấm Đọc lại trước khi lấy giá.'); error.status = 409; throw error; }
+  const symbols = [...new Set(state.transactions.map(row => row.ma))];
+  const { quotes, errors } = await fetchMarketPrices(symbols);
+  if (symbols.length && !quotes.length) throw new Error('Chưa lấy được giá thị trường. Giá đang lưu được giữ nguyên.');
+  const next = applyMarketQuotes(state, quotes);
+  return { ...await saveState(next), quoteErrors: errors };
+}
+
 async function readJSON(request) {
   if (!(request.headers['content-type'] || '').startsWith('application/json')) { const e = new Error('Chỉ chấp nhận JSON.'); e.status = 415; throw e; }
   let bytes = 0; const chunks = [];
@@ -100,9 +111,9 @@ const server = http.createServer(async (request, response) => {
       if (request.method === 'GET' && url.pathname === '/api/state') return send(200, { ...await serial(readState), git: await gitStatus(), mode: 'local' });
       if (request.method === 'POST') {
         if (request.headers.origin !== origin || request.headers['sec-fetch-site'] === 'cross-site') return send(403, { error: 'Chỉ dashboard trên máy được phép lưu dữ liệu.' });
-        if (!['/api/state', '/api/sync'].includes(url.pathname)) return send(404, { error: 'Không tìm thấy API.' });
+        if (!['/api/state', '/api/sync', '/api/prices'].includes(url.pathname)) return send(404, { error: 'Không tìm thấy API.' });
         const input = await readJSON(request);
-        const result = await serial(() => url.pathname === '/api/sync' ? synchronize(input) : saveState(input));
+        const result = await serial(() => url.pathname === '/api/sync' ? synchronize(input) : url.pathname === '/api/prices' ? refreshPrices(input) : saveState(input));
         return send(200, result);
       }
       return send(405, { error: 'Phương thức không được hỗ trợ.' });

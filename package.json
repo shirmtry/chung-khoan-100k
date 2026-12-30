@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node server.mjs --open",
     "dev": "node server.mjs",
+    "prices": "node scripts-update-prices.mjs",
     "test": "node --test tests/*.test.mjs"
   },
   "engines": { "node": ">=20" }

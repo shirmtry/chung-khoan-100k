@@ -39,10 +39,13 @@ after(() => { child?.kill(); });
 test('phục vụ dashboard và CSV, chặn đường dẫn riêng và nguồn web lạ', async () => {
   assert.equal((await fetch(origin)).status, 200);
   assert.equal((await fetch(`${origin}/data/giao-dich.csv`)).status, 200);
+  assert.equal((await fetch(`${origin}/lib/market-prices.mjs`)).status, 200);
   assert.equal((await fetch(`${origin}/.git/config`)).status, 404);
   const state = (await api('/api/state')).body;
   assert.equal(state.transactions.length, 3);
   assert.equal((await api('/api/state', state, { Origin: 'https://example.com' })).status, 403);
+  assert.equal((await api('/api/prices', state, { Origin: 'https://example.com' })).status, 403);
+  assert.equal((await api('/api/prices', { revision: 'stale' })).status, 409);
   assert.equal((await api('/api/state', state, { 'Content-Type': 'text/plain' })).status, 415);
 });
 
@@ -65,6 +68,28 @@ test('hai lần lưu đồng thời cùng revision chỉ nhận một lần', as
   left.prices[0].gia = 33000; right.prices[0].gia = 34000;
   const result = await Promise.all([api('/api/state', left), api('/api/state', right)]);
   assert.deepEqual(result.map(item => item.status).sort(), [200, 409]);
+});
+
+test('lưu giao dịch chờ bổ sung giá và tiền mua, đọc lại rồi sửa đủ dữ liệu', async () => {
+  const state = (await api('/api/state')).body;
+  state.settings.budgetStartDate = '2026-12-30';
+  state.transactions.push({ ngay: '2026-12-30', ma: 'CMG', so_luong: 5, tong_tien: '', von_nop: '', ghi_chu: 'Chờ bổ sung' });
+  state.prices.push({ ma: 'CMG', gia: '', cap_nhat: '' });
+  const saved = await api('/api/state', state);
+  assert.equal(saved.status, 200, saved.body.error);
+  assert.equal(saved.body.transactions.at(-1).tong_tien, null);
+  assert.equal(saved.body.transactions.at(-1).von_nop, 0);
+  assert.match(await readFile(path.join(fixture, 'data/giao-dich.csv'), 'utf8'), /2026-12-30,CMG,5,,0,/);
+  const reloaded = (await api('/api/state')).body;
+  assert.equal(reloaded.prices.at(-1).gia, null);
+  reloaded.prices.at(-1).gia = 20000; reloaded.prices.at(-1).cap_nhat = '2026-12-30';
+  reloaded.transactions.at(-1).tong_tien = 100500;
+  const completed = await api('/api/state', reloaded);
+  assert.equal(completed.status, 200, completed.body.error);
+  assert.equal(completed.body.transactions.at(-1).tong_tien, 100500);
+  assert.equal(completed.body.transactions.at(-1).so_luong, 5);
+  assert.equal(completed.body.transactions.at(-1).von_nop, 0);
+  assert.equal(completed.body.settings.budgetStartDate, '2026-12-30');
 });
 
 test('đồng bộ Git commit đúng dữ liệu và push được tới remote', async () => {

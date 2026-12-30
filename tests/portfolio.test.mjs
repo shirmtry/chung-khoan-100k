@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { stateFromFiles, calculatePortfolio, validateState, parseCSV, toCSV, roundMoney, TRANSACTION_HEADERS } from '../lib/portfolio.mjs';
+import { stateFromFiles, calculatePortfolio, validateState, defaultContribution, parseCSV, toCSV, roundMoney, money, percent, TRANSACTION_HEADERS, PRICE_HEADERS } from '../lib/portfolio.mjs';
 import { fixtureFiles as files } from './fixtures.mjs';
 
 const initial = () => stateFromFiles(...files);
@@ -79,4 +79,87 @@ test('danh mục trống không tạo NaN và sửa giá tính lại mọi chỉ
   assert.equal(holdings.length, 0);
   assert.equal(totals.roi, 0); assert.equal(totals.netValue, 0);
   assert.ok(Object.values(totals).every(Number.isFinite));
+});
+
+test('ngân sách cộng theo ngày lịch kể cả ngày không mua, cuối tuần và khi mở lại', () => {
+  const state = initial(); state.settings.budgetStartDate = '2026-12-30';
+  const unchanged = structuredClone(state);
+  for (const [date, days] of [['2026-12-29', 0], ['2026-12-30', 1], ['2026-12-31', 2], ['2027-01-03', 5]]) {
+    const { totals } = calculatePortfolio(state, date);
+    assert.equal(totals.dailyDays, days);
+    assert.equal(totals.dailyCapital, days * 100000);
+    assert.equal(totals.capital, 300000 + days * 100000);
+    assert.equal(totals.cash, 26700 + days * 100000);
+    assert.deepEqual(calculatePortfolio(state, date).totals, totals);
+  }
+  assert.deepEqual(state, unchanged);
+  state.transactions = [];
+  assert.equal(calculatePortfolio(state, '2026-12-31').totals.capital, 200000);
+  state.settings.budgetStartDate = '2028-02-28';
+  assert.equal(calculatePortfolio(state, '2028-03-01').totals.dailyDays, 3);
+});
+
+test('mua nhiều lần không cộng trùng ngân sách; vốn nộp thêm vẫn được giữ', () => {
+  const state = initial(); state.settings.budgetStartDate = '2026-12-30';
+  assert.equal(defaultContribution(state, '2026-12-30'), 0);
+  assert.equal(defaultContribution(state, ''), 100000);
+  assert.equal(defaultContribution(state, '2026-12-29'), 100000);
+  for (const date of ['2026-12-30', '2026-12-30', '2026-12-31']) {
+    state.transactions.push({ ngay: date, ma: 'HPG', so_luong: 1, tong_tien: 18300, von_nop: '' });
+  }
+  const valid = validateState(state);
+  assert.deepEqual(valid.transactions.slice(-3).map(row => row.von_nop), [0, 0, 0]);
+  assert.equal(calculatePortfolio(valid, '2026-12-31').totals.capital, 500000);
+  valid.transactions.at(-1).von_nop = 25000;
+  assert.equal(calculatePortfolio(valid, '2026-12-31').totals.capital, 525000);
+  valid.settings.budgetStartDate = '2026-02-30';
+  assert.throws(() => validateState(valid), /Ngày bắt đầu/);
+  assert.throws(() => calculatePortfolio(state, '2026-02-30'), /Ngày tính/);
+});
+
+test('ghi nhận số lượng CMG khi chưa có tiền mua và giá, không tính thiếu thành số 0', () => {
+  const state = initial(); state.settings.budgetStartDate = '2026-12-30';
+  state.transactions.push({ ngay: '2026-12-30', ma: 'CMG', so_luong: 5, tong_tien: '', von_nop: '' });
+  state.prices.push({ ma: 'CMG', gia: '', cap_nhat: '' });
+  const valid = validateState(state);
+  assert.equal(valid.transactions.at(-1).tong_tien, null);
+  assert.equal(valid.transactions.at(-1).von_nop, 0);
+  assert.equal(valid.prices.at(-1).gia, null);
+  const { totals, holdings } = calculatePortfolio(valid, '2026-12-30');
+  assert.equal(totals.quantity, 16);
+  assert.equal(totals.capital, 400000);
+  assert.equal(totals.pendingCostCount, 1);
+  assert.equal(totals.pendingPriceCount, 1);
+  for (const key of ['cost', 'marketValue', 'netValue', 'netProfit', 'roi', 'cash']) assert.equal(totals[key], null);
+  assert.equal(holdings.at(-1).quantity, 5);
+  assert.equal(holdings[0].marketValue, 94650);
+  assert.ok(holdings.every(item => item.weight === null));
+  assert.equal(money(null), '—'); assert.equal(percent(null), '—'); assert.equal(roundMoney(null), null);
+  const restored = stateFromFiles(toCSV(TRANSACTION_HEADERS, valid.transactions), toCSV(PRICE_HEADERS, valid.prices), valid.settings);
+  assert.deepEqual(restored, valid);
+});
+
+test('bổ sung tiền mua và giá tính lại độc lập, giữ nguyên số lượng và ngân sách', () => {
+  const state = initial(); state.settings.budgetStartDate = '2026-12-30';
+  state.transactions.push({ ngay: '2026-12-30', ma: 'CMG', so_luong: 5, tong_tien: null, von_nop: 0 });
+  state.prices.push({ ma: 'CMG', gia: 20000, cap_nhat: '2026-12-30' });
+  let result = calculatePortfolio(state, '2026-12-30');
+  assert.equal(result.totals.marketValue, 369450);
+  assert.equal(result.totals.netProfit, null);
+  assert.equal(result.totals.pendingPriceCount, 0);
+  state.transactions.at(-1).tong_tien = 100500;
+  result = calculatePortfolio(state, '2026-12-30');
+  assert.equal(result.totals.cost, 373800);
+  assert.equal(result.totals.cash, 26200);
+  assert.equal(result.totals.pendingCostCount, 0);
+  assert.equal(roundMoney(result.totals.netProfit), -5089);
+  state.prices.at(-1).gia = null;
+  assert.equal(calculatePortfolio(state, '2026-12-30').totals.cash, 26200);
+  assert.equal(calculatePortfolio(state, '2026-12-30').totals.marketValue, null);
+  state.transactions.push({ ngay: '2026-12-30', ma: 'CMG', so_luong: 1, tong_tien: null, von_nop: 0 });
+  assert.equal(calculatePortfolio(state, '2026-12-30').holdings.at(-1).cost, null);
+  state.transactions.at(-1).tong_tien = 0;
+  assert.throws(() => validateState(state), /Tiền mua/);
+  state.transactions.at(-1).tong_tien = null; state.prices.at(-1).gia = 0;
+  assert.throws(() => validateState(state), /Giá CMG/);
 });

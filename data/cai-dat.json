@@ -1,6 +1,8 @@
 {
   "version": 1,
   "dailyBudget": 100000,
+  "budgetStartDate": "2026-12-30",
+  "autoPrices": true,
   "sellDeductionRate": 0.002,
   "repository": "shirmtry/chung-khoan-100k",
   "companies": {

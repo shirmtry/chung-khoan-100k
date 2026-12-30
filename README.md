@@ -4,19 +4,29 @@ Dashboard theo dõi cổ phiếu bằng tiếng Việt, có bảng danh mục, b
 
 **Mở bản web:** https://shirmtry.github.io/chung-khoan-100k/
 
+Giá danh mục tự lấy từ **VNDIRECT** khi mở trang và mỗi 60 giây khi trang đang hiện. Nút **Lấy giá tự động** cập nhật ngay. Giá có thể trễ; thời điểm lấy xuất hiện dưới tiêu đề bảng, ngày phiên có trong ô giá và bảng chỉnh giá. Nếu nguồn lỗi, giữ giá lưu gần nhất.
+
+GitHub Actions tự lưu bảng giá mỗi khoảng 15 phút, từ 09:07 đến 15:52 giờ Việt Nam, thứ Hai–thứ Sáu, và triển khai lại trang. Lịch GitHub có thể chạy trễ. Có thể chạy ngay workflow **Tự cập nhật giá cổ phiếu** trong tab Actions. Dữ liệu nguồn dùng nghìn đồng, được đổi sang đồng / cổ phiếu trước khi lưu.
+
 ![Dashboard Góp](assets/dashboard.png)
 
 ## Dùng trên máy để nhập và lưu dữ liệu
 
 1. Mở thư mục `D:\CHUNG-KHOAN-100K`.
 2. Chạy **`MO-DASHBOARD.bat`**. Trình duyệt mở tại `http://127.0.0.1:4173`.
-3. Bấm **Thêm lần mua**, hoặc vào **Sổ giao dịch** và nhập dòng trống cuối bảng. Tổng tiền mua là số thực trả **đã gồm phí**. Ngân sách mặc định là 100.000đ cho một ngày mua mới; có thể sửa vốn nộp từng dòng.
-4. Sửa ô **Giá mới nhất** trong bảng danh mục, nhấn Enter hoặc bấm ra ngoài để lưu. Đơn vị giá là **đồng / cổ phiếu**: nhập `31550`, không nhập `31.55`.
+3. Bấm **Thêm lần mua**, hoặc vào **Sổ giao dịch** và nhập dòng trống cuối bảng. Tổng tiền mua là số thực trả **đã gồm phí**. Có thể để trống tiền mua và giá chưa biết để bổ sung sau.
+4. Bấm **Chỉnh sửa giá** ở bảng danh mục, sửa giá từng mã rồi **Lưu bảng giá**. Cũng có thể sửa ô **Giá mới nhất** ngay trong bảng, nhấn Enter hoặc bấm ra ngoài để lưu. Đơn vị giá là **đồng / cổ phiếu**: nhập `31550`, không nhập `31.55`. Lưu giá sẽ tính lại giá trị, lãi/lỗ và tỷ trọng.
 5. Bấm **Đồng bộ GitHub**. Dashboard sẽ commit ba file dữ liệu và đẩy lên repo; GitHub Pages cập nhật sau khi triển khai xong.
 
 Cần Node.js 20 trở lên để chạy bản nhập liệu trên máy; không cần `npm install`. Đồng bộ dùng Git và tài khoản GitHub đã đăng nhập trên máy. Để lưu được dữ liệu, giữ cửa sổ chạy dashboard mở.
 
 **Bản web công khai chỉ đọc dữ liệu.** Không chứa token và không có quyền ghi vào GitHub. Nút **Thêm dòng trên GitHub** mở trình sửa CSV để chủ repo chỉnh và commit trực tiếp. Sau đó bấm **Đọc lại** trên dashboard.
+Giá thị trường vẫn tự làm mới trên trang công khai; việc lưu bảng giá vào repo do workflow thực hiện. Bản trên máy có thể lưu giá lấy được bằng API nội bộ. Tắt **Tự lấy giá VNDIRECT** trong Cài đặt nếu muốn dùng riêng giá tự nhập.
+Nút **Chỉnh sửa giá** trên bản công khai có liên kết **Sửa giá trên GitHub**, mở đúng file `data/gia.csv`.
+
+Ngân sách tự cộng **100.000đ mỗi ngày từ 30/12/2026**, tính cả hôm nay, cuối tuần và ngày không mua. Đổi ngày bắt đầu và mức tiền trong **Cài đặt danh mục**. Ngày 30/12 có 100.000đ ngân sách mới; ngày 31/12 có tổng 200.000đ, cộng với vốn đầu kỳ và vốn nộp thêm trong sổ. Mở lại hoặc mua nhiều lần cùng ngày sẽ không cộng trùng. Ứng dụng đang mở tự cập nhật ngân sách khi sang ngày mới. Đây là kế hoạch ngân sách, không phải giao dịch nạp tiền vào tài khoản chứng khoán.
+
+Đã ghi nhận **30/12/2026 mua 5 cổ phiếu CMG**. Giá thị trường được lấy tự động; **tiền mua gồm phí** vẫn để trống vì chưa được cung cấp. Bấm **Bổ sung giá** hoặc sửa dòng CMG trong **Sổ giao dịch** khi có số tiền thực trả. Tổng thiếu tiền mua hoặc giá sẽ hiện **—**, không coi là 0đ. Giá thị trường không được dùng thay cho giá vốn.
 
 ## Chỉ muốn thêm một dòng vào file
 
@@ -29,24 +39,25 @@ ngay,ma,so_luong,tong_tien,von_nop,ghi_chu
 Ví dụ cú pháp cho một lần mua mới (thay bằng dữ liệu thực tế):
 
 ```csv
-2026-12-29,HPG,5,91500,100000,Mua tích lũy
+2026-12-30,HPG,5,91500,0,Mua tích lũy
 ```
 
 - `ngay`: ngày mua theo dạng `YYYY-MM-DD`; ngày trống được hiểu là số dư đầu kỳ.
 - `ma`: mã cổ phiếu, viết hoa. Mã cũ tự cộng dồn số lượng và tiền mua.
 - `so_luong`: số cổ phiếu thực mua, là số nguyên dương.
-- `tong_tien`: tổng tiền đã trả, gồm phí mua; nhập số nguyên đồng, không phân cách nghìn.
-- `von_nop`: số vốn bổ sung cho lần này. Mặc định 100.000đ nếu để trống vào một ngày mua mới, 0đ nếu ngày đó đã có một dòng phía trên. Có thể chủ động nhập số khác hoặc 0.
+- `tong_tien`: tổng tiền đã trả, gồm phí mua; nhập số nguyên đồng, không phân cách nghìn. Để trống nếu chưa biết, bổ sung sau; không nhập 0 để thay cho giá chưa biết.
+- `von_nop`: vốn nộp thêm ngoài ngân sách tự cộng. Từ ngày bắt đầu kế hoạch, mặc định 0đ khi để trống để tránh tính hai lần 100.000đ mỗi ngày. Vốn đầu kỳ và vốn trước ngày bắt đầu vẫn được cộng riêng. Nếu cài đặt chưa có ngày bắt đầu, giữ cách cũ: mặc định 100.000đ cho ngày mua mới, 0đ cho các dòng cùng ngày tiếp theo.
 - `ghi_chu`: tùy chọn. Nếu có dấu phẩy, đặt cả ghi chú trong ngoặc kép.
 
 Nếu thêm mã chưa có, bổ sung một dòng vào **`data/gia.csv`**:
 
 ```csv
-ma,gia,cap_nhat
-FPT,100000,2026-12-29
+ma,gia,cap_nhat,nguon,lay_luc
+FPT,100000,2026-12-29,,
 ```
 
 Giá trên chỉ minh họa cú pháp, không phải báo giá. Thêm mã bằng giao diện sẽ có ô nhập giá, không cần sửa hai file.
+Chưa biết giá thì giữ dòng mã và để trống cột `gia`, ví dụ `CMG,,,,`. Giá chưa biết không được tính thành 0đ. Cột `nguon` và `lay_luc` lưu nguồn và thời điểm lấy tự động; CSV cũ chỉ có ba cột vẫn đọc được.
 
 Sau khi sửa file trên máy: bấm **Đọc lại** trong dashboard rồi **Đồng bộ GitHub**, hoặc chạy **`DONG-BO-GITHUB.bat`**. Nếu sửa trực tiếp trên GitHub, commit file là đủ để bản web triển khai lại.
 
@@ -64,23 +75,29 @@ Ba khoản đầu kỳ giữ nguyên dữ liệu chủ danh mục cung cấp:
 
 Các dòng này chưa có ngày mua và các mức giá ban đầu chưa có ngày báo giá. **Vốn nộp đầu kỳ tạm tính 3 × 100.000đ = 300.000đ theo kế hoạch**, chỉnh được bằng cách sửa từng dòng trong Sổ giao dịch. Đây là giả định ngân sách, không phải lịch sử nạp tiền đã được xác minh.
 
-- **Vốn thực mua** = tổng tiền mua đã gồm phí: 273.300đ.
-- **Giá trị hiện tại** = tổng số lượng × giá nhập tay: 269.450đ.
+Các số dưới đây minh họa riêng ba khoản đầu kỳ. Tổng danh mục gồm CMG chỉ tính được đầy đủ sau khi bổ sung tiền mua và giá CMG.
+
+- **Vốn thực mua** = tổng tiền mua đã gồm phí: 273.300đ cho ba khoản đầu kỳ.
+- **Giá trị hiện tại** = tổng số lượng × giá nhập tay: 269.450đ cho ba khoản đầu kỳ.
 - **Thực nhận dự tính** = giá trị hiện tại × (1 − tỷ lệ khấu trừ bán). Mặc định **0,20% để khớp bảng ban đầu**, có thể sửa trong Cài đặt; không tự khẳng định phí/thuế thực tế của tài khoản.
 - **Lãi/lỗ ròng** = thực nhận dự tính − vốn thực mua: −4.389đ, tương đương −1,61%.
 - **Tỷ trọng** = giá trị hiện tại từng mã / tổng giá trị hiện tại; không tính tiền còn theo ngân sách.
-- **Còn theo ngân sách** = vốn nộp theo sổ − vốn thực mua: 26.700đ với giả định vốn đầu kỳ ở trên. Đây là số dư từ dữ liệu nhập, không đọc số dư công ty chứng khoán.
+- **Vốn theo kế hoạch** = vốn đầu kỳ và vốn nộp thêm trong sổ + số ngày từ ngày bắt đầu đến hôm nay × ngân sách mỗi ngày. Ngày 30/12/2026: 300.000đ + 100.000đ = 400.000đ.
+- **Còn theo ngân sách** = vốn theo kế hoạch − vốn thực mua. Khi chưa biết tiền mua CMG, số còn lại hiện **—**. Đây là số dư theo kế hoạch, không đọc số dư công ty chứng khoán.
 
 Tính từ số gốc rồi làm tròn đến đồng, trường hợp nửa đồng làm tròn ra xa số 0. Ví dụ lỗ HPG −432,5đ hiển thị −433đ. Tổng thực nhận hiển thị 268.911đ; cộng ba ô thực nhận đã làm tròn có thể chênh 1đ.
 
-Giá do người dùng nhập; dashboard không lấy giá sàn, không tự mua cổ phiếu và không tạo lịch sử giá giả. Biểu đồ cột so sánh vốn với định giá hiện tại. Ngân sách 100.000đ áp dụng vào ngày có lần mua mới, không tự cộng vào những ngày chưa ghi giao dịch.
+Giá mới nhất lấy từ VNDIRECT, có thể trễ so với giao dịch thực tế. Dashboard không tự mua cổ phiếu và không dùng giá mới nhất để suy ra tiền mua trong quá khứ. Biểu đồ cột so sánh vốn với định giá hiện tại; phần chưa có dữ liệu được đánh dấu. Chưa đủ giá của các mã thì biểu đồ tỷ trọng chờ bổ sung. Ngân sách cộng theo ngày lịch, độc lập với số lần mua; tính từ ngày bắt đầu đã chọn, không tạo thêm dòng giao dịch. Đổi mức tiền mỗi ngày hoặc ngày bắt đầu sẽ tính lại toàn bộ phần ngân sách tự cộng; vốn nộp từng dòng trong sổ giữ nguyên.
 
 ## File cần biết
 
 | File | Mục đích |
 | --- | --- |
 | `data/giao-dich.csv` | Sổ mua; mỗi lần mua một dòng |
-| `data/gia.csv` | Giá mới nhất nhập tay theo mã |
+| `data/gia.csv` | Giá mới nhất, ngày phiên, nguồn và thời điểm lấy theo mã |
+| `scripts-update-prices.mjs` | Lấy giá VNDIRECT, chỉ cập nhật file giá |
+| `.github/workflows/prices.yml` | Lịch tự lấy và commit giá trên GitHub |
+| `.github/workflows/deploy.yml` | Kiểm thử và triển khai GitHub Pages |
 | `data/cai-dat.json` | Ngân sách, khấu trừ bán, tên và màu từng mã |
 | `MO-DASHBOARD.bat` | Mở bản trên máy có quyền lưu |
 | `DONG-BO-GITHUB.bat` | Commit và đẩy ba file dữ liệu lên GitHub |
@@ -99,4 +116,6 @@ node server.mjs --open
 node --test tests/*.test.mjs
 ```
 
-Kiểm thử bao gồm công thức theo bảng ban đầu, cộng dồn, CSV có dấu tiếng Việt, làm tròn số âm, lưu và sao lưu dữ liệu, xử lý hai lần lưu đồng thời và đồng bộ Git tới remote thử nghiệm. Số liệu kiểm thử cố định tách riêng khỏi sổ thật để thêm giao dịch không làm hỏng kiểm thử.
+Lấy và lưu bảng giá trên máy: `npm run prices`.
+
+Kiểm thử bao gồm công thức theo bảng ban đầu, ngân sách theo ngày lịch và năm nhuận, tránh cộng trùng, giao dịch chờ bổ sung giá/tiền mua, CSV có dấu tiếng Việt, làm tròn số âm, lưu và sao lưu dữ liệu, xử lý hai lần lưu đồng thời và đồng bộ Git tới remote thử nghiệm. Số liệu kiểm thử cố định tách riêng khỏi sổ thật để thêm giao dịch không làm hỏng kiểm thử.
