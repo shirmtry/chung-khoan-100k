@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { stateFromFiles, validateState, toCSV, TRANSACTION_HEADERS, PRICE_HEADERS } from './lib/portfolio.mjs';
-import { fetchMarketPrices, applyMarketQuotes } from './lib/market-prices.mjs';
+import { fetchMarketPrices, applyMarketQuotes, marketSymbols } from './lib/market-prices.mjs';
 
 const run = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -82,7 +82,7 @@ async function synchronize(input) {
 async function refreshPrices(input) {
   const state = await readState();
   if (input.revision !== state.revision) { const error = new Error('Dữ liệu đã đổi. Bấm Đọc lại trước khi lấy giá.'); error.status = 409; throw error; }
-  const symbols = [...new Set(state.transactions.map(row => row.ma))];
+  const symbols = marketSymbols(state);
   const { quotes, errors } = await fetchMarketPrices(symbols);
   if (symbols.length && !quotes.length) throw new Error('Chưa lấy được giá thị trường. Giá đang lưu được giữ nguyên.');
   const next = applyMarketQuotes(state, quotes);

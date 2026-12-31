@@ -1,5 +1,6 @@
 import { calculatePortfolio, stateFromFiles, validateState, defaultContribution as suggestedContribution, toCSV, parseCSV, TRANSACTION_HEADERS, money, percent, today, roundMoney } from './lib/portfolio.mjs';
-import { fetchSnapshotPrices, applyMarketQuotes } from './lib/market-prices.mjs';
+import { fetchSnapshotPrices, fetchOddLotOffers, applyMarketQuotes, marketSymbols } from './lib/market-prices.mjs';
+import { estimateOddLot, spendingPlan, nextSession } from './lib/buying-power.mjs';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
@@ -11,6 +12,12 @@ const direction = value => value < 0 ? 'negative' : value > 0 ? 'positive' : '';
 let state, portfolio, isLocal = false, saving = false, currentView = 'overview', pendingImport, transactionFromQuick = false;
 let renderedDate;
 let updatingPrices = false, quoteStatus = '';
+let offers = new Map(), offersError = false, selectedSymbol, budgetEdited = false, feeEdited = false;
+let lastRefresh = 0;
+const dong = value => value == null ? '—' : `${money(value)} đ`;
+const shortDate = date => date.split('-').reverse().join('/');
+const fillDetails = result => result.fills.map(fill => `${fill.quantity} × ${money(fill.price)} đ`).join(' + ') || '0 CP';
+const quoteTime = value => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', timeStyle: 'medium' }).format(new Date(value));
 
 function toast(message, error = false) {
   const item = document.createElement('div');
@@ -41,6 +48,7 @@ async function loadData(notify = false) {
       }));
       state = stateFromFiles(...files); isLocal = false;
     }
+    offers = new Map(); offersError = false; quoteStatus = '';
     render();
     $('#load-error').hidden = true; $('#dashboard').hidden = false;
     if (notify) toast('Đã đọc lại dữ liệu từ file.');
@@ -82,7 +90,8 @@ function render() {
   $('#stat-cash').title = 'Vốn theo sổ cộng ngân sách mỗi ngày, trừ tổng tiền đã mua. Đây là số dư theo dữ liệu nhập, không phải số dư xác nhận từ công ty chứng khoán.';
   const incomplete = t.pendingCostCount > 0 || t.pendingPriceCount > 0;
   $('#incomplete-notice').hidden = !incomplete;
-  $('#incomplete-description').textContent = `Cần bổ sung ${[t.pendingCostCount ? `tiền mua cho ${t.pendingCostCount} lần mua` : '', t.pendingPriceCount ? `giá mới nhất cho ${t.pendingPriceCount} mã` : ''].filter(Boolean).join(' và ')}. Các tổng chưa đủ dữ liệu hiển thị “—”.`;
+  const missingCosts = [...new Set(state.transactions.filter(row => row.tong_tien == null).map(row => row.ma))];
+  $('#incomplete-description').textContent = `Cần bổ sung ${[t.pendingCostCount ? `tiền mua gồm phí của ${missingCosts.join(', ')}` : '', t.pendingPriceCount ? `giá mới nhất cho ${t.pendingPriceCount} mã` : ''].filter(Boolean).join(' và ')}. Các tổng chưa đủ dữ liệu hiển thị “—”.`;
   $('#complete-data').hidden = !isLocal;
   $('#public-notice').hidden = isLocal;
   const repository = state.settings.repository;
@@ -100,8 +109,83 @@ function render() {
   $('.quick-row').hidden = !isLocal; $('#import-transactions').hidden = !isLocal;
   $('#ticker-options').innerHTML = state.prices.map(row => `<option value="${escapeHTML(row.ma)}"></option>`).join('');
   $('#quick-date').value ||= today(); updateQuickContribution();
-  $('#today-label').textContent = new Intl.DateTimeFormat('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
-  renderHoldings(); renderComparison(); renderAllocation(); renderLedger();
+  $('#today-label').textContent = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
+  renderBoard(); renderHoldings(); renderComparison(); renderAllocation(); renderLedger();
+}
+
+function renderBoard() {
+  const plan = state.settings.purchasePlan, funds = spendingPlan(state, renderedDate);
+  $('#suc-mua').hidden = !funds;
+  if (!funds) return;
+  const symbols = [plan.symbol, ...marketSymbols(state).filter(symbol => symbol !== plan.symbol)];
+  if (!symbols.includes(selectedSymbol)) { selectedSymbol = plan.symbol; $('#buy-price').value = ''; }
+  const container = $('#quote-tiles');
+  if (container.dataset.codes !== symbols.join(',')) {
+    container.dataset.codes = symbols.join(',');
+    container.innerHTML = symbols.map(symbol => `<button type="button" data-quote="${symbol}"><b>${symbol}</b><strong></strong><small></small></button>`).join('');
+  }
+  for (const tile of container.children) {
+    const symbol = tile.dataset.quote;
+    const row = state.prices.find(price => price.ma === symbol);
+    const offer = offers.get(symbol)?.levels[0];
+    const held = portfolio.holdings.find(item => item.symbol === symbol);
+    const source = row.nguon || 'Giá nhập tay';
+    const time = row.lay_luc ? ` · ${shortDate(today(new Date(row.lay_luc)))} ${quoteTime(row.lay_luc)}` : '';
+    tile.title = `${state.settings.companies[symbol]?.name || symbol} · ${held ? money(held.quantity) + ' CP đang giữ' : 'Đang theo dõi'} · ${source}${time}`;
+    tile.setAttribute('aria-pressed', symbol === selectedSymbol);
+    $('strong', tile).textContent = dong(row.gia);
+    $('small', tile).textContent = offer ? `Chào bán ${money(offer.price)} × ${money(offer.volume)}` : 'Chào bán —';
+  }
+  const selected = state.prices.find(row => row.ma === selectedSymbol), book = offers.get(selectedSymbol);
+  const session = selected.cap_nhat ? ` · phiên ${shortDate(selected.cap_nhat)}` : '';
+  const quote = selected.lay_luc ? `${selected.nguon} ${quoteTime(selected.lay_luc)}${session}` : 'giá lưu trong sổ';
+  const bookStatus = offersError ? 'Chưa lấy được bảng lô lẻ' : book ? `Lô lẻ VPS ${quoteTime(book.fetchedAt)}` : updatingPrices ? 'Đang lấy giá lô lẻ…' : 'Chưa có giá lô lẻ';
+  $('#board-status').textContent = `${selectedSymbol} · Giá khớp ${quote} · ${bookStatus}${state.settings.autoPrices ? ' · Tự làm mới mỗi 60 giây' : ''}${quoteStatus ? ' · ' + quoteStatus : ''}`;
+  if (!budgetEdited) $('#buy-budget').value = funds.available == null ? '' : money(Math.max(0, funds.available));
+  if (!feeEdited) $('#buy-fee').value = String(plan.feePercent).replace('.', ',');
+  $('#buy-price').placeholder = book?.levels.length ? money(book.levels[0].price) : 'Nhập giá';
+  renderEstimate();
+
+  const { estimate, remaining, daily } = funds;
+  const origin = `${plan.symbol} · ${shortDate(plan.date)}`;
+  $('#plan-summary').textContent = estimate
+    ? `Kế hoạch đã lưu · ${origin} · ${money(plan.budget)} đ → ${estimate.quantity} CP (${fillDetails(estimate)} + ${money(estimate.fee)} đ phí dự tính) · VPS ${quoteTime(plan.offer.fetchedAt)}`
+    : `Đã ghi ${origin} · Tính theo số tiền trong sổ giao dịch`;
+  const next = nextSession(renderedDate);
+  const label = estimate ? 'Dư tạm tính' : 'Còn theo sổ từ ' + shortDate(plan.date);
+  $('#plan-rollover').textContent = remaining == null ? 'Cần bổ sung tiền mua thực tế từ ngày lập kế hoạch để tính số dư.'
+    : `${label} ${dong(remaining)} · Ngày mai ${dong(remaining + daily)}` +
+      (next && next.days > 1 ? ` · Phiên ${shortDate(next.date)} dự kiến ${dong(remaining + daily * next.days)}` : '') +
+      (estimate ? ' · Chưa ghi vào danh mục.' : '');
+  $('#record-plan').hidden = !isLocal || funds.recorded;
+}
+
+function readDong(input) {
+  const value = input.value.trim();
+  if (!/^(?:[0-9]+|[0-9]{1,3}(?:[.][0-9]{3})+)$/.test(value)) throw new Error('Nhập số nguyên đồng, ví dụ 200.000.');
+  return Number(value.replaceAll('.', ''));
+}
+
+function renderEstimate() {
+  const price = $('#buy-price'), fee = $('#buy-fee').value.trim().replace(',', '.');
+  const book = offers.get(selectedSymbol);
+  let result, detail;
+  try {
+    if (!/^[0-9]+(?:[.][0-9]{1,4})?$/.test(fee)) throw new Error('Nhập phí mua theo %, ví dụ 0,08.');
+    const levels = price.value ? [{ price: readDong(price), volume: 99 }] : book?.levels;
+    result = estimateOddLot(readDong($('#buy-budget')), levels, Number(fee));
+    if (!result) detail = book ? 'Chưa có bên bán lô lẻ. Nhập giá thử để tính.' : 'Chưa có giá bán lô lẻ. Nhập giá thử hoặc làm mới giá.';
+    else if (!result.quantity) detail = `Ngân sách chưa đủ mua 1 cổ phiếu ${selectedSymbol} ở mức giá này.`;
+    else {
+      detail = (price.value ? 'Theo giá thử' : 'Theo bên bán lô lẻ') + ` · ${fillDetails(result)} + ${money(result.fee)} đ phí · Tối đa 99 CP/lệnh.`;
+    }
+  } catch (error) { detail = error.message; }
+  $('#buy-quantity').textContent = result ? `${result.quantity} ${selectedSymbol}` : '—';
+  $('#buy-total').textContent = dong(result?.total);
+  $('#buy-left').textContent = dong(result?.remainder);
+  $('#buy-tomorrow').textContent = result ? dong(result.remainder + spendingPlan(state, renderedDate).daily) : '—';
+  $('#buy-detail').textContent = detail;
+  $('#reset-buy').hidden = !budgetEdited && !feeEdited && !price.value && selectedSymbol === state.settings.purchasePlan.symbol;
 }
 
 function renderHoldings() {
@@ -241,7 +325,12 @@ async function refreshMarketPrices(notify = false) {
   if (!state || saving || updatingPrices || document.querySelector('dialog[open]')) return;
   updatingPrices = true;
   const button = $('#fetch-prices'), previous = state;
-  button.disabled = true; $('#quote-status').textContent = 'Đang lấy giá thị trường…';
+  const symbols = marketSymbols(state);
+  lastRefresh = Date.now();
+  button.disabled = $('#refresh-board').disabled = true;
+  $('#quote-status').textContent = 'Đang lấy giá thị trường…';
+  // Hai nguồn độc lập. Không thay giá lô lẻ bằng giá khớp thường nếu bảng bán bị lỗi.
+  const orderBook = state.settings.purchasePlan ? fetchOddLotOffers(symbols).catch(() => null) : null;
   try {
     let errors;
     if (isLocal) {
@@ -249,8 +338,8 @@ async function refreshMarketPrices(notify = false) {
       const result = await jsonRequest('./api/prices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: state.revision }) });
       state = result; errors = result.quoteErrors || [];
     } else {
-      const result = await fetchSnapshotPrices([...new Set(state.transactions.map(row => row.ma))]);
-      if (!result.quotes.length && state.transactions.length) throw new Error('Nguồn giá chưa phản hồi.');
+      const result = await fetchSnapshotPrices(symbols);
+      if (!result.quotes.length && symbols.length) throw new Error('Nguồn giá chưa phản hồi.');
       if (state !== previous) return;
       state = applyMarketQuotes(state, result.quotes); errors = result.errors;
     }
@@ -260,12 +349,22 @@ async function refreshMarketPrices(notify = false) {
       quoteStatus = `Giữ giá đang lưu cho: ${errors.map(error => error.symbol).join(', ')}. Các mã còn lại đã cập nhật.`;
       $('#quote-status').textContent = quoteStatus;
     }
-    if (notify) toast(errors.length ? quoteStatus : 'Đã lấy giá thị trường và tính lại danh mục.');
   } catch (error) {
     quoteStatus = 'Chưa lấy được giá mới · Đang dùng giá lưu gần nhất';
     $('#quote-status').textContent = quoteStatus;
     if (notify) toast(`${quoteStatus}. ${error.message}`, true);
-  } finally { if (isLocal) saving = false; updatingPrices = false; button.disabled = false; }
+  } finally {
+    if (isLocal) saving = false;
+    if (orderBook) {
+      const result = await orderBook;
+      offersError = !result;
+      offers = result ?? new Map();
+    }
+    updatingPrices = false;
+    button.disabled = $('#refresh-board').disabled = false;
+    renderBoard();
+    if (notify && !quoteStatus) toast(offersError ? 'Đã lấy giá khớp. Bảng bán lô lẻ chưa phản hồi.' : 'Đã lấy giá thị trường và tính lại danh mục.');
+  }
 }
 
 function confirmAction(title, description, callback, label = 'Tiếp tục') {
@@ -296,6 +395,30 @@ $('#open-help').addEventListener('click', () => { closeSidebar(); showDialog('#h
 $('#add-transaction').addEventListener('click', () => openTransaction());
 $('#edit-prices').addEventListener('click', openPrices);
 $('#fetch-prices').addEventListener('click', () => refreshMarketPrices(true));
+$('#refresh-board').addEventListener('click', () => refreshMarketPrices(true));
+$('#quote-tiles').addEventListener('click', event => {
+  const button = event.target.closest('[data-quote]');
+  if (!button || selectedSymbol === button.dataset.quote) return;
+  selectedSymbol = button.dataset.quote;
+  $('#buy-price').value = '';
+  renderBoard();
+});
+$('.buy-inputs').addEventListener('input', event => {
+  if (event.target.id === 'buy-budget') budgetEdited = true;
+  if (event.target.id === 'buy-fee') feeEdited = true;
+  renderEstimate();
+});
+$('#reset-buy').addEventListener('click', () => {
+  selectedSymbol = state.settings.purchasePlan.symbol;
+  $('#buy-price').value = '';
+  budgetEdited = feeEdited = false;
+  renderBoard();
+});
+$('#record-plan').addEventListener('click', () => {
+  const { symbol, date } = state.settings.purchasePlan;
+  openTransaction(null, { ma: symbol, ngay: date, von_nop: defaultContribution(date) });
+  transactionFromQuick = false;
+});
 $('#complete-data').addEventListener('click', () => {
   const index = state.transactions.findIndex(row => row.tong_tien == null);
   if (index >= 0) openTransaction(index); else openPrices();
@@ -436,6 +559,10 @@ $('#csv-file').addEventListener('change', async event => {
 const refreshDay = () => { if (state && !saving && today() !== renderedDate) render(); };
 setInterval(refreshDay, 30000);
 setInterval(() => { if (!document.hidden && state?.settings.autoPrices) void refreshMarketPrices(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDay(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  refreshDay();
+  if (state?.settings.autoPrices && Date.now() - lastRefresh >= 15000) void refreshMarketPrices();
+});
 setView('overview');
 loadData();

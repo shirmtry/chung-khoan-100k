@@ -1,12 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stateFromFiles, toCSV, PRICE_HEADERS } from '../lib/portfolio.mjs';
-import { fetchMarketPrices, fetchSnapshotPrices, parseMarketHistory, applyMarketQuotes } from '../lib/market-prices.mjs';
+import { fetchMarketPrices, fetchSnapshotPrices, fetchOddLotOffers, parseMarketHistory, applyMarketQuotes } from '../lib/market-prices.mjs';
 import { fixtureFiles } from './fixtures.mjs';
 
 const now = new Date('2026-12-30T03:00:00.000Z');
 const timestamp = Math.floor(Date.parse('2026-12-30T00:00:00Z') / 1000);
 const history = { s: 'ok', t: [timestamp - 86400, timestamp], c: [31.55, 31.1] };
+
+test('bảng VPS G4 lấy giá và khối lượng chào bán theo từng mức, tách khỏi khớp lô chẵn G1', async () => {
+  const rows = [
+    { sym: 'HDG', boardId: 'G1', lastPrice: 15.3 },
+    { sym: 'HDG', boardId: 'G4', lastPrice: 15.25, bp1: 15.2, sp1: 15.45, sv1: 65, sp2: '15.5', sv2: 70, sp3: 15.7, sv3: 99 },
+    { sym: 'CMG', boardId: 'G4', lastPrice: 17.5, sp1: 0, sv1: 0 }
+  ];
+  const fetchImpl = async (url, options) => {
+    assert.equal(url, 'https://bgapidatafeed.vps.com.vn/getliststockdataoddlot_hsx/HDG,CMG');
+    assert.equal(options.cache, 'no-store');
+    return { ok: true, json: async () => rows };
+  };
+  const offers = await fetchOddLotOffers(['hdg', 'HDG', 'CMG'], { fetchImpl, now });
+  assert.deepEqual(offers.get('HDG'), { levels: [{ price: 15450, volume: 65 }, { price: 15500, volume: 70 }, { price: 15700, volume: 99 }], fetchedAt: now.toISOString() });
+  assert.deepEqual(offers.get('CMG').levels, []);
+  const { quotes } = await fetchSnapshotPrices(['CMG', 'HDG'], { fetchImpl: async () => ({ ok: true, json: async () => rows }), now });
+  assert.deepEqual(quotes.map(row => [row.ma, row.gia]), [['HDG', 15300]]);
+});
+
+test('không suy đoán giá bán lô lẻ khi thiếu dữ liệu hoặc mất kết nối', async () => {
+  await assert.rejects(fetchOddLotOffers(['ABC/']), /Mã/);
+  await assert.rejects(fetchOddLotOffers(['HDG'], { fetchImpl: async () => ({ ok: false, status: 503 }) }), /503/);
+  for (const value of ['ATO', null, 0, -2, false]) {
+    const result = await fetchOddLotOffers(['HDG'], { fetchImpl: async () => ({ ok: true, json: async () => [
+      { sym: 'HDG', boardId: 'G4', lastPrice: 15.25, sp1: value, sv1: 50, sp2: 15.4, sv2: 10 }
+    ] }) });
+    assert.deepEqual(result.get('HDG').levels, []);
+  }
+});
 
 test('đổi nghìn đồng sang đồng và lưu đúng ngày phiên, nguồn, thời điểm lấy', () => {
   const quote = parseMarketHistory('LPB', history, now);

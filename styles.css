@@ -25,3 +25,60 @@
 .data-notice{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:14px 18px;margin-bottom:20px;border:1px solid #e5d3b8;border-radius:10px;background:#faf5e9;color:#866336;font-size:11px;line-height:1.8}.data-notice .button{flex-shrink:0}.price-editor{display:grid;gap:12px;margin:23px 0}.price-editor-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 0;border-bottom:1px solid #edf0e6}.price-editor-row>span{display:grid;gap:5px}.price-editor-row strong{font-size:13px;color:#345f4c}.price-editor-row small{font-size:10px;color:#89977f}.price-editor-row input{width:155px;max-width:50%;padding:11px 12px;border:1px solid #dce4d2;border-radius:8px;font:inherit;text-align:right;color:#345f4c;background:#fbfcf8}.price-editor-row input:focus{outline:2px solid #91b5a1;outline-offset:2px}.holdings-panel .panel-heading-actions{flex-wrap:wrap;justify-content:flex-end}.price-modal .modal-footer a{text-decoration:none}
 @media(max-width:580px){.data-notice{font-size:10px;align-items:flex-start;flex-direction:column}.holdings-panel .panel-heading{flex-wrap:wrap;gap:12px}.holdings-panel .panel-heading-actions{justify-content:flex-start}.price-editor-row{gap:12px}}
 .holdings-panel .panel-heading{flex-wrap:wrap}.form-grid .checkbox-label{display:grid;grid-template-columns:20px 1fr;align-items:center}.form-grid .checkbox-label input{width:17px;height:17px;accent-color:var(--green);margin:0}.checkbox-label small{grid-column:2}#quote-status{max-width:480px;color:#65836c;overflow-wrap:anywhere}
+
+/* Bảng giá và dự tính mua lô lẻ */
+.buy-panel{padding:20px 23px 14px;margin-bottom:20px;scroll-margin-top:12px;font-variant-numeric:tabular-nums}
+.buy-panel .panel-heading{padding:0;align-items:flex-start}
+.buy-panel h2{font-size:15px}
+.buy-panel .panel-heading p,.buy-caption{font-size:10px;color:#586e61;line-height:1.65}
+#quote-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));gap:9px;margin:17px 0}
+#quote-tiles button{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:7px 5px;padding:13px 14px;border:1px solid #dfe7df;border-radius:11px;text-align:left;background:#fcfdfa;overflow-wrap:anywhere}
+#quote-tiles button:hover{border-color:#86aa96}
+#quote-tiles b{font-size:12px;font-weight:600;color:var(--green)}
+#quote-tiles strong{text-align:right;font-size:14px;font-weight:600;letter-spacing:-.4px}
+#quote-tiles small{grid-column:1/-1;font-size:10px;color:#576e62}
+#quote-tiles button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:white}
+#quote-tiles button[aria-pressed=true] b,#quote-tiles button[aria-pressed=true] small{color:var(--lime)}
+.buy-body,.buy-inputs,.buy-results{display:grid;align-items:center;gap:12px}
+.buy-body{grid-template-columns:minmax(305px,2fr) minmax(435px,3fr);gap:25px}
+.buy-inputs{grid-template-columns:1.2fr 1.1fr .85fr}
+.buy-inputs label,.buy-results span{display:block;font-size:10px;font-weight:500;line-height:1.6;color:#607567;min-width:0}
+.buy-inputs input{display:block;margin-top:5px;padding:9px 10px;border:1px solid #dbe4d7;border-radius:8px;background:#fcfdfb;width:100%;color:var(--ink);font-size:13px;line-height:1.45}
+.buy-inputs input:focus{border-color:#81a590}
+.buy-inputs input::placeholder{color:#607567;font-weight:400}
+.buy-results{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
+.buy-results div{border-left:1px solid var(--line);padding-left:14px;overflow-wrap:anywhere}
+.buy-results strong{display:block;font-weight:600;font-size:16px;line-height:1.4;letter-spacing:-.5px;margin-top:6px;color:var(--green)}
+#buy-quantity{font-size:19px;line-height:1.2}
+.buy-caption,.saved-plan{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px}
+.buy-caption button,.buy-caption a{color:var(--green);text-decoration:underline;text-underline-offset:3px}
+.buy-caption button,.buy-caption>a{white-space:nowrap}
+.saved-plan{margin-top:13px;padding:12px 15px;border-radius:10px;background:#f1f5ea;color:#3c5b45;font-size:11px;line-height:1.7}
+.saved-plan strong{font-weight:600}.saved-plan p{margin-top:3px}
+@media(max-width:1130px){
+  .buy-panel{padding:18px 16px 13px}
+  .buy-body{grid-template-columns:1fr;gap:16px}
+  #quote-tiles{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  #quote-tiles button{grid-template-columns:1fr;gap:4px;padding:11px 8px}
+  #quote-tiles strong{text-align:left}
+  .buy-results div:first-child{padding-left:0;border:0}
+}
+@media(max-width:600px){
+  .buy-panel{padding:16px 13px 13px}
+  .buy-panel h2{font-size:14px;line-height:1.4}
+  .buy-panel .panel-heading{gap:6px}
+  .buy-panel .button{font-size:10px;gap:4px;padding:9px}
+  #quote-tiles{grid-template-columns:repeat(2,minmax(0,1fr));margin:14px 0}
+  #quote-tiles button{grid-template-columns:auto 1fr;padding:9px 11px}
+  #quote-tiles strong{text-align:right;font-size:13px}
+  #quote-tiles button:first-child{grid-column:1/-1;grid-template-columns:auto auto 1fr;gap:10px}
+  #quote-tiles button:first-child small{grid-column:auto;text-align:right}
+  .buy-results{grid-template-columns:1fr 1fr;gap:13px 6px}
+  .buy-results div:nth-child(odd){padding-left:0;border:0}
+  .buy-results strong{margin-top:3px;font-size:17px}
+  .buy-inputs{gap:6px}.buy-inputs label{font-size:9px}
+  .buy-inputs input{padding:9px 6px;font-size:16px}
+  .buy-caption,.saved-plan{align-items:flex-start}
+  .saved-plan,.buy-disclaimer{flex-direction:column;gap:6px}
+  .saved-plan{padding:11px 12px}.saved-plan p{margin-top:7px}
+}

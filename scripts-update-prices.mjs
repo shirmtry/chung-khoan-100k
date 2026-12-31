@@ -2,7 +2,7 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stateFromFiles, toCSV, PRICE_HEADERS } from './lib/portfolio.mjs';
-import { fetchMarketPrices, applyMarketQuotes } from './lib/market-prices.mjs';
+import { fetchMarketPrices, applyMarketQuotes, marketSymbols } from './lib/market-prices.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 try {
@@ -11,7 +11,7 @@ try {
   if (!state.settings.autoPrices) {
     console.log('Tự lấy giá đang tắt. Giữ nguyên bảng giá.');
   } else {
-    const symbols = [...new Set(state.transactions.map(row => row.ma))];
+    const symbols = marketSymbols(state);
     const { quotes, errors } = await fetchMarketPrices(symbols);
     for (const error of errors) console.warn(error.message);
     if (symbols.length && !quotes.length) throw new Error('Không lấy được giá mã nào; giữ nguyên file giá hiện có.');
