@@ -9,11 +9,20 @@
     "feePercent": 0.08,
     "offer": {
       "levels": [
-        { "price": 15150, "volume": 5 },
-        { "price": 15200, "volume": 50 },
-        { "price": 15300, "volume": 65 }
+        {
+          "price": 15200,
+          "volume": 49
+        },
+        {
+          "price": 15350,
+          "volume": 65
+        },
+        {
+          "price": 15500,
+          "volume": 70
+        }
       ],
-      "fetchedAt": "2026-12-31T03:35:51.474Z"
+      "fetchedAt": "2026-12-31T03:44:25.757Z"
     }
   },
   "autoPrices": true,

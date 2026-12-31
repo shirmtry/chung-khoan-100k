@@ -1,6 +1,6 @@
 import { calculatePortfolio, stateFromFiles, validateState, defaultContribution as suggestedContribution, toCSV, parseCSV, TRANSACTION_HEADERS, money, percent, today, roundMoney } from './lib/portfolio.mjs';
 import { fetchSnapshotPrices, fetchOddLotOffers, applyMarketQuotes, marketSymbols } from './lib/market-prices.mjs';
-import { estimateOddLot, spendingPlan, nextSession } from './lib/buying-power.mjs';
+import { estimateOddLot, spendingPlan, isMarketHoliday } from './lib/buying-power.mjs';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
@@ -13,7 +13,7 @@ let state, portfolio, isLocal = false, saving = false, currentView = 'overview',
 let renderedDate;
 let updatingPrices = false, quoteStatus = '';
 let offers = new Map(), offersError = false, selectedSymbol, budgetEdited = false, feeEdited = false;
-let lastRefresh = 0;
+let lastRefresh = 0, watchQuote = null, funds;
 const dong = value => value == null ? '—' : `${money(value)} đ`;
 const shortDate = date => date.split('-').reverse().join('/');
 const fillDetails = result => result.fills.map(fill => `${fill.quantity} × ${money(fill.price)} đ`).join(' + ') || '0 CP';
@@ -48,9 +48,10 @@ async function loadData(notify = false) {
       }));
       state = stateFromFiles(...files); isLocal = false;
     }
-    offers = new Map(); offersError = false; quoteStatus = '';
+    offers = new Map(); offersError = false; quoteStatus = ''; watchQuote = null;
     render();
     $('#load-error').hidden = true; $('#dashboard').hidden = false;
+    if (!notify && location.hash === '#suc-mua') $('#suc-mua').scrollIntoView();
     if (notify) toast('Đã đọc lại dữ liệu từ file.');
     if (state.settings.autoPrices) void refreshMarketPrices();
   } catch (error) {
@@ -64,7 +65,8 @@ async function loadData(notify = false) {
 
 function render() {
   renderedDate = today();
-  portfolio = calculatePortfolio(state);
+  portfolio = calculatePortfolio(state, renderedDate);
+  funds = spendingPlan(state, renderedDate);
   const { totals: t, holdings } = portfolio;
   const values = {
     'stat-market': money(t.marketValue), 'stat-net': `${money(t.netValue)} đ`,
@@ -113,8 +115,13 @@ function render() {
   renderBoard(); renderHoldings(); renderComparison(); renderAllocation(); renderLedger();
 }
 
+function boardPrice(symbol) {
+  const price = state.prices.find(row => row.ma === symbol);
+  return watchQuote?.ma === symbol && watchQuote.lay_luc > price.lay_luc && !portfolio.holdings.some(h => h.symbol === symbol) ? watchQuote : price;
+}
+
 function renderBoard() {
-  const plan = state.settings.purchasePlan, funds = spendingPlan(state, renderedDate);
+  const plan = state.settings.purchasePlan;
   $('#suc-mua').hidden = !funds;
   if (!funds) return;
   const symbols = [plan.symbol, ...marketSymbols(state).filter(symbol => symbol !== plan.symbol)];
@@ -126,7 +133,7 @@ function renderBoard() {
   }
   for (const tile of container.children) {
     const symbol = tile.dataset.quote;
-    const row = state.prices.find(price => price.ma === symbol);
+    const row = boardPrice(symbol);
     const offer = offers.get(symbol)?.levels[0];
     const held = portfolio.holdings.find(item => item.symbol === symbol);
     const source = row.nguon || 'Giá nhập tay';
@@ -136,28 +143,29 @@ function renderBoard() {
     $('strong', tile).textContent = dong(row.gia);
     $('small', tile).textContent = offer ? `Chào bán ${money(offer.price)} × ${money(offer.volume)}` : 'Chào bán —';
   }
-  const selected = state.prices.find(row => row.ma === selectedSymbol), book = offers.get(selectedSymbol);
+  const selected = boardPrice(selectedSymbol), book = offers.get(selectedSymbol);
   const session = selected.cap_nhat ? ` · phiên ${shortDate(selected.cap_nhat)}` : '';
   const quote = selected.lay_luc ? `${selected.nguon} ${quoteTime(selected.lay_luc)}${session}` : 'giá lưu trong sổ';
   const bookStatus = offersError ? 'Chưa lấy được bảng lô lẻ' : book ? `Lô lẻ VPS ${quoteTime(book.fetchedAt)}` : updatingPrices ? 'Đang lấy giá lô lẻ…' : 'Chưa có giá lô lẻ';
   $('#board-status').textContent = `${selectedSymbol} · Giá khớp ${quote} · ${bookStatus}${state.settings.autoPrices ? ' · Tự làm mới mỗi 60 giây' : ''}${quoteStatus ? ' · ' + quoteStatus : ''}`;
+  $('#offer-note').textContent = isMarketHoliday(renderedDate) ? 'Hôm nay sàn nghỉ. Giá chỉ để tham khảo.' : 'Chọn mã để tính theo tối đa 3 mức chào bán.';
   if (!budgetEdited) $('#buy-budget').value = funds.available == null ? '' : money(Math.max(0, funds.available));
   if (!feeEdited) $('#buy-fee').value = String(plan.feePercent).replace('.', ',');
   $('#buy-price').placeholder = book?.levels.length ? money(book.levels[0].price) : 'Nhập giá';
   renderEstimate();
 
-  const { estimate, remaining, daily } = funds;
+  const { estimate, remaining, daily, skipped, tomorrow, session: next, sessionBudget } = funds;
   const origin = `${plan.symbol} · ${shortDate(plan.date)}`;
-  $('#plan-summary').textContent = estimate
-    ? `Kế hoạch đã lưu · ${origin} · ${money(plan.budget)} đ → ${estimate.quantity} CP (${fillDetails(estimate)} + ${money(estimate.fee)} đ phí dự tính) · VPS ${quoteTime(plan.offer.fetchedAt)}`
-    : `Đã ghi ${origin} · Tính theo số tiền trong sổ giao dịch`;
-  const next = nextSession(renderedDate);
-  const label = estimate ? 'Dư tạm tính' : 'Còn theo sổ từ ' + shortDate(plan.date);
+  $('#plan-summary').textContent = estimate ? `Kế hoạch đã lưu · ${estimate.quantity} ${origin} · ${dong(estimate.total)} gồm phí dự tính`
+    : skipped ? `Đã bỏ qua · ${origin}` : `Đã ghi vào sổ · ${origin}`;
+  $('#plan-basis').textContent = estimate
+    ? `VPS lúc ${quoteTime(plan.offer.fetchedAt)} · ${fillDetails(estimate)} + ${money(estimate.fee)} đ phí. Chưa xác nhận khớp lệnh.`
+    : skipped ? 'Giữ lại toàn bộ ngân sách chưa chi.' : 'Dùng số tiền thực trả trong sổ, đã bỏ khoản dự tính.';
   $('#plan-rollover').textContent = remaining == null ? 'Cần bổ sung tiền mua thực tế từ ngày lập kế hoạch để tính số dư.'
-    : `${label} ${dong(remaining)} · Ngày mai ${dong(remaining + daily)}` +
-      (next && next.days > 1 ? ` · Phiên ${shortDate(next.date)} dự kiến ${dong(remaining + daily * next.days)}` : '') +
-      (estimate ? ' · Chưa ghi vào danh mục.' : '');
-  $('#record-plan').hidden = !isLocal || funds.recorded;
+    : `${estimate ? 'Dư theo kế hoạch' : 'Dư chuyển tiếp'} ${dong(remaining)} · Ngày ${shortDate(tomorrow)} có ${dong(remaining + daily)}` +
+      (next && next.days > 1 ? ` · Phiên ${shortDate(next.date)} dự kiến ${dong(sessionBudget)}` : '');
+  $('#plan-actions').hidden = !isLocal || funds.recorded;
+  $('#skip-plan').textContent = skipped ? 'Dùng lại dự tính' : 'Không khớp';
 }
 
 function readDong(input) {
@@ -180,10 +188,11 @@ function renderEstimate() {
       detail = (price.value ? 'Theo giá thử' : 'Theo bên bán lô lẻ') + ` · ${fillDetails(result)} + ${money(result.fee)} đ phí · Tối đa 99 CP/lệnh.`;
     }
   } catch (error) { detail = error.message; }
+  $('#estimate-label').textContent = price.value ? `Tính thử ${selectedSymbol} theo giá nhập` : `Tính thử ${selectedSymbol} theo bên bán lô lẻ`;
   $('#buy-quantity').textContent = result ? `${result.quantity} ${selectedSymbol}` : '—';
   $('#buy-total').textContent = dong(result?.total);
   $('#buy-left').textContent = dong(result?.remainder);
-  $('#buy-tomorrow').textContent = result ? dong(result.remainder + spendingPlan(state, renderedDate).daily) : '—';
+  $('#buy-tomorrow').textContent = result ? dong(result.remainder + funds.daily) : '—';
   $('#buy-detail').textContent = detail;
   $('#reset-buy').hidden = !budgetEdited && !feeEdited && !price.value && selectedSymbol === state.settings.purchasePlan.symbol;
 }
@@ -298,7 +307,7 @@ function openTransaction(index = null, draft = null) {
   if (!state) return;
   if (!requireLocal()) { showDialog('#help-dialog'); return; }
   const form = $('#transaction-form');
-  transactionFromQuick = index == null && draft != null;
+  transactionFromQuick = index == null && draft?.so_luong != null;
   form.reset(); $('#transaction-error').hidden = true;
   form.elements.index.value = index ?? '';
   $('#transaction-title').textContent = index == null ? 'Ghi lần mua mới' : 'Sửa lần mua';
@@ -337,6 +346,16 @@ async function refreshMarketPrices(notify = false) {
       saving = true;
       const result = await jsonRequest('./api/prices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: state.revision }) });
       state = result; errors = result.quoteErrors || [];
+      // Nếu máy chỉ cập nhật mã đang giữ, bổ sung giá hiển thị cho mã theo dõi, không ghi vào sổ.
+      const watch = state.settings.purchasePlan?.symbol;
+      watchQuote = null;
+      if (watch && !state.transactions.some(row => row.ma === watch) &&
+          state.prices.find(row => row.ma === watch)?.lay_luc === previous.prices.find(row => row.ma === watch)?.lay_luc) {
+        const snapshot = await fetchSnapshotPrices([watch]).catch(() => null);
+        watchQuote = snapshot?.quotes[0] ?? null;
+        if (watchQuote) errors = errors.filter(error => error.symbol !== watch);
+        else if (!errors.some(error => error.symbol === watch)) errors.push({ symbol: watch });
+      }
     } else {
       const result = await fetchSnapshotPrices(symbols);
       if (!result.quotes.length && symbols.length) throw new Error('Nguồn giá chưa phản hồi.');
@@ -417,7 +436,17 @@ $('#reset-buy').addEventListener('click', () => {
 $('#record-plan').addEventListener('click', () => {
   const { symbol, date } = state.settings.purchasePlan;
   openTransaction(null, { ma: symbol, ngay: date, von_nop: defaultContribution(date) });
-  transactionFromQuick = false;
+});
+$('#skip-plan').addEventListener('click', () => {
+  if (!isLocal || funds?.recorded) return;
+  const { symbol, skipped, date } = state.settings.purchasePlan;
+  const action = skipped ? 'Dùng lại dự tính' : 'Bỏ qua lần mua';
+  const description = skipped ? 'Tiền dư sẽ tính theo giá và phí đã lưu trong kế hoạch.' : 'Toàn bộ số chưa chi được chuyển tiếp. Sổ giao dịch giữ nguyên.';
+  confirmAction(`${action} ${symbol} ngày ${shortDate(date)}?`, description, async () => {
+    const next = structuredClone(state);
+    next.settings.purchasePlan.skipped = !skipped;
+    await persist(next, 'Đã cập nhật số dư chuyển tiếp trên máy.');
+  }, action);
 });
 $('#complete-data').addEventListener('click', () => {
   const index = state.transactions.findIndex(row => row.tong_tien == null);

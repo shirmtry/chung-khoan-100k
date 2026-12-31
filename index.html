@@ -55,7 +55,6 @@
       <div id="load-error" class="error-box" role="alert" hidden></div>
       <section class="page-heading"><div><div class="eyebrow"><span></span>HÀNH TRÌNH TÍCH LŨY</div><h1 id="page-title">Chậm mà chắc<span>.</span></h1><p id="page-description">Một khoản nhỏ mỗi ngày. Một tương lai rộng mở.</p></div><div class="heading-actions"><div class="date-label" id="today-label"></div><button class="button button-primary" id="add-transaction"><svg><use href="#i-plus"/></svg>Thêm lần mua</button></div></section>
       <div class="public-notice" id="public-notice" hidden><span><b>Bản công khai.</b> Giá tự cập nhật từ VPS; giao dịch lấy từ sổ của chủ danh mục.</span><a id="edit-online-link" href="https://github.com/shirmtry/chung-khoan-100k/edit/main/data/giao-dich.csv" target="_blank" rel="noopener">Thêm dòng trên GitHub <span>↗</span></a></div>
-      <div class="data-notice" id="incomplete-notice" hidden><span id="incomplete-description"></span><button type="button" class="button button-small button-outline" id="complete-data">Bổ sung giá</button></div>
       <div id="loading" class="loading-state"><span class="loader"></span>Đang mở góc đầu tư của bạn…</div>
       <div id="dashboard" hidden>
         <div data-section="overview">
@@ -67,6 +66,7 @@
               <button type="button" class="button button-small button-outline" id="refresh-board"><svg><use href="#i-sync"/></svg>Làm mới giá</button>
             </div>
             <div id="quote-tiles" role="group" aria-label="Chọn mã để tính thử"></div>
+            <div class="buy-legend"><strong id="estimate-label">Tính thử theo giá mới</strong><span id="offer-note"></span></div>
             <div class="buy-body">
               <div class="buy-inputs">
                 <label>Ngân sách (đ)<input id="buy-budget" inputmode="numeric" autocomplete="off" maxlength="21"></label>
@@ -76,17 +76,25 @@
               <div class="buy-results" role="status" aria-atomic="true">
                 <div><span>Mua dự kiến</span><strong id="buy-quantity">—</strong></div>
                 <div><span>Tổng gồm phí</span><strong id="buy-total">—</strong></div>
-                <div><span>Dư chuyển tiếp</span><strong id="buy-left">—</strong></div>
-                <div><span>Ngân sách mai</span><strong id="buy-tomorrow">—</strong></div>
+                <div><span>Dư nếu mua</span><strong id="buy-left">—</strong></div>
+                <div><span>Ngày mai nếu mua</span><strong id="buy-tomorrow">—</strong></div>
               </div>
             </div>
             <div class="buy-caption"><span id="buy-detail"></span><button type="button" id="reset-buy" hidden>Đặt lại</button></div>
             <div class="saved-plan">
-              <div><strong id="plan-summary"></strong><p id="plan-rollover"></p></div>
-              <button type="button" class="button button-small button-outline" id="record-plan" hidden>Ghi số đã khớp</button>
+              <div class="plan-content">
+                <strong id="plan-summary"></strong>
+                <p id="plan-rollover"></p>
+                <small id="plan-basis"></small>
+              </div>
+              <div id="plan-actions" hidden>
+                <button type="button" class="button button-small button-primary" id="record-plan">Ghi số đã khớp</button>
+                <button type="button" class="button button-small button-outline" id="skip-plan">Không khớp</button>
+              </div>
             </div>
             <div class="buy-caption buy-disclaimer"><span>Giá có thể trễ. Tính thử không đặt lệnh. Điều chỉnh phí theo <a href="https://www.mbs.com.vn/bieu-phi-giao-dich-chung-khoan-co-so/" target="_blank" rel="noopener">gói MBS</a> của bạn.</span><a href="https://banggia.vps.com.vn/chung-khoan/lo-le-HOSE" target="_blank" rel="noopener">Bảng lô lẻ VPS ↗</a></div>
           </section>
+          <div class="data-notice" id="incomplete-notice" hidden><span id="incomplete-description"></span><button type="button" class="button button-small button-outline" id="complete-data">Bổ sung dữ liệu</button></div>
           <section class="stats-grid" aria-label="Tổng quan tài sản">
             <article class="asset-card"><div class="asset-card-top"><span><span class="live-dot"></span>GIÁ TRỊ DANH MỤC</span><span class="currency-badge">VND</span></div><div class="asset-amount"><strong id="stat-market">269.450</strong><span>đ</span></div><div class="asset-card-bottom"><div><span>Thực nhận dự tính</span><strong id="stat-net">268.911 đ</strong></div><div class="asset-decoration" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="asset-orbit orbit-one"></div><div class="asset-orbit orbit-two"></div></article>
             <article class="stat-card"><div class="stat-label">Tổng tiền đã đầu tư<span class="stat-icon"><svg><use href="#i-wallet"/></svg></span></div><div class="stat-value"><strong id="stat-cost">273.300</strong><span>đ</span></div><div class="stat-foot"><span class="neutral-tag" id="stat-quantity">11 cổ phiếu</span><span>Đã gồm phí mua</span></div></article>

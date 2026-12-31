@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculatePortfolio, stateFromFiles, today, validateState } from '../lib/portfolio.mjs';
-import { estimateOddLot, spendingPlan, nextSession } from '../lib/buying-power.mjs';
+import { estimateOddLot, spendingPlan, nextSession, isMarketHoliday } from '../lib/buying-power.mjs';
 import { marketSymbols, applyMarketQuotes } from '../lib/market-prices.mjs';
 import { fixtureFiles } from './fixtures.mjs';
 
@@ -25,6 +25,7 @@ test('200.000đ tính theo giá bán lô lẻ, cộng phí mua và không vượ
   assert.equal(estimateOddLot(200000, [{ price: 15300, volume: 99 }], 0.08).quantity, 13);
   assert.equal(estimateOddLot(200000, [{ price: 15350, volume: 99 }], 0.3).quantity, 12);
   assert.equal(estimateOddLot(200000, book, 0).remainder, 14600);
+  assert.equal(estimateOddLot(200000, [{ price: 15200, volume: 49 }], 0.08).remainder, 2242);
   assert.equal(estimateOddLot(15449, book, 0).quantity, 0);
   assert.equal(estimateOddLot(0, book, 0).quantity, 0);
 });
@@ -108,12 +109,42 @@ test('giao dịch thực thay dự tính một lần, thiếu tiền mua thì ch
 });
 
 test('đổi ngày theo giờ Việt Nam và bỏ qua ngày HOSE nghỉ giao dịch khi tính phiên kế tiếp', () => {
+  assert.equal(isMarketHoliday('2027-01-01'), true);
+  assert.equal(isMarketHoliday('2027-01-03'), true);
+  assert.equal(isMarketHoliday('2027-01-04'), false);
   assert.equal(today(new Date('2026-12-31T16:59:59Z')), '2026-12-31');
   assert.equal(today(new Date('2026-12-31T17:00:00Z')), '2027-01-01');
   assert.deepEqual(nextSession('2026-12-31'), { date: '2027-01-04', days: 4 });
   assert.deepEqual(nextSession('2027-01-04'), { date: '2027-01-05', days: 1 });
   assert.deepEqual(nextSession('2027-02-03'), { date: '2027-02-11', days: 8 });
   assert.equal(nextSession('2027-12-31'), null);
+});
+
+test('không khớp thì chuyển đủ 200.000đ, có thể khôi phục dự tính, sổ mua luôn được ưu tiên', () => {
+  const state = fixture();
+  state.settings.purchasePlan.skipped = true;
+  const skipped = validateState(state);
+  assert.equal(spendingPlan(skipped, '2026-12-31').remaining, 200000);
+  assert.equal(spendingPlan(skipped, '2026-12-31').sessionBudget, 600000);
+  assert.equal(spendingPlan(skipped, '2027-01-01').available, 300000);
+  state.settings.purchasePlan.skipped = false;
+  assert.equal(spendingPlan(validateState(state), '2027-01-01').available, 114452);
+  skipped.transactions.push({ ngay: '2026-12-31', ma: 'HDG', so_luong: 13, tong_tien: 197500, von_nop: 0 });
+  assert.equal(spendingPlan(skipped, '2027-01-01').available, 102500);
+  assert.equal(spendingPlan(skipped, '2027-01-01').skipped, false);
+  state.settings.purchasePlan.skipped = 'false';
+  assert.throws(() => validateState(state), /bỏ qua/);
+});
+
+test('ngày bắt đầu góp sau ngày lập kế hoạch vẫn được tính đúng một lần', () => {
+  const state = fixture();
+  state.settings.budgetStartDate = '2027-01-02';
+  const endOfYear = spendingPlan(state, '2026-12-31');
+  assert.equal(endOfYear.tomorrow, '2027-01-01');
+  assert.equal(endOfYear.daily, 0);
+  assert.equal(endOfYear.sessionBudget, 314452);
+  assert.equal(spendingPlan(state, '2027-01-01').daily, 100000);
+  assert.equal(spendingPlan(state, '2027-01-02').available, 114452);
 });
 
 test('từ chối mốc giá và mã kế hoạch không hợp lệ', () => {
