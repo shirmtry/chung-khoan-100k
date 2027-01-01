@@ -3,12 +3,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stateFromFiles, toCSV, PRICE_HEADERS } from './lib/portfolio.mjs';
 import { fetchMarketPrices, applyMarketQuotes, marketSymbols } from './lib/market-prices.mjs';
+import { shouldSaveClosingPrices } from './lib/market-session.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 try {
   const files = await Promise.all(['giao-dich.csv', 'gia.csv', 'cai-dat.json'].map(name => readFile(path.join(root, 'data', name), 'utf8')));
   const state = stateFromFiles(...files);
-  if (!state.settings.autoPrices) {
+  if (process.argv.includes('--scheduled') && !shouldSaveClosingPrices()) {
+    console.log('Chưa đến giờ lưu giá cuối phiên hoặc sàn nghỉ. Giữ nguyên bảng giá.');
+  } else if (!state.settings.autoPrices) {
     console.log('Tự lấy giá đang tắt. Giữ nguyên bảng giá.');
   } else {
     const symbols = marketSymbols(state);

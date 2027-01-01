@@ -1,8 +1,9 @@
 name: Tự cập nhật giá cổ phiếu
 on:
   schedule:
-    # UTC: 02:07–08:52 tương ứng 09:07–15:52 giờ Việt Nam, thứ Hai–thứ Sáu.
-    - cron: '7,22,37,52 2-8 * * 1-5'
+    # Lưu giá một lần sau phiên: 07:50 UTC = 14:50 giờ Việt Nam.
+    # Script bỏ qua cuối tuần/ngày nghỉ, kể cả khi lịch GitHub chạy trễ.
+    - cron: '50 7 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: write
@@ -25,9 +26,9 @@ jobs:
         with:
           node-version: 24
       - name: Lấy giá thị trường
-        run: node scripts-update-prices.mjs
+        run: node scripts-update-prices.mjs ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
       - name: Kiểm tra dữ liệu
-        run: node --test tests/portfolio.test.mjs tests/market-prices.test.mjs
+        run: node --test tests/portfolio.test.mjs tests/market-prices.test.mjs tests/market-session.test.mjs
       - name: Lưu bảng giá lên GitHub
         id: commit
         run: |

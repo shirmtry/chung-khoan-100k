@@ -2,6 +2,8 @@
 
 Dashboard theo dõi cổ phiếu bằng tiếng Việt, có bảng danh mục, biểu đồ tỷ trọng, so sánh vốn với giá trị hiện tại và sổ mua cộng dồn. Chỉ thêm một dòng cho mỗi lần mua.
 
+Đầu trang hiển thị **tổng số cổ phiếu, số mã và số cổ từng mã đang giữ**, kể cả khi chưa nhập tiền mua. Mỗi ô bảng giá cũng ghi số cổ đang giữ. Dùng **Ghi lần mua** sau khi lệnh đã khớp để cộng số lượng vào danh mục; trên bản công khai, liên kết mở sổ giao dịch trên GitHub. Số cổ được cộng từ sổ giao dịch đã ghi, chưa kết nối lịch sử mua tại công ty chứng khoán.
+
 **Mở bản web:** https://shirmtry.github.io/chung-khoan-100k/
 
 ## Tính sức mua và chuyển tiền dư
@@ -18,9 +20,9 @@ Chọn **MBB**, **HDG**, **LPB**, **HPG**, **CTG** hoặc **CMG** ở đầu tra
 - **Ghi số đã khớp** trên máy để nhập số lượng và tổng tiền thực trả. Khi sổ có HDG đúng ngày, web thay khoản tạm tính bằng chi phí trong sổ, kể cả khi khớp nhiều lần. Các khoản mua và vốn nộp thêm từ ngày lập kế hoạch cũng được tính. Nếu còn thiếu chi phí của giao dịch từ mốc đó, số dư chờ bổ sung. Kế hoạch không tạo giao dịch, không cộng vào vốn đã nộp và không đọc số dư MBS. Khoản CMG ngày 30/12 vẫn chờ tiền mua để tính lãi lỗ toàn danh mục.
 - **Không khớp** trên máy để giữ toàn bộ ngân sách chưa chi cho ngày tiếp theo. Bấm **Dùng lại dự tính** nếu muốn khôi phục kế hoạch. Sau khi thay đổi trên máy, bấm **Đồng bộ GitHub** để cập nhật bản web. Nếu mã theo dõi chưa có giá mới từ VNDIRECT, web trên máy thử lấy thêm giá VPS để hiển thị.
 
-Trên web công khai, giá danh mục tự lấy từ **VPS** khi mở trang và mỗi 60 giây khi trang đang hiện. Bản trên máy và lịch lưu GitHub lấy từ **VNDIRECT**. Nút **Lấy giá tự động** cập nhật ngay. Giá có thể trễ; thời điểm lấy xuất hiện dưới tiêu đề bảng. VNDIRECT có ngày phiên; snapshot VPS không có ngày phiên nên để trống ngày này, không tự suy ra từ ngày lấy. Nếu nguồn lỗi, giữ giá lưu gần nhất.
+Trên web công khai, giá danh mục tự lấy từ **VPS** mỗi 60 giây khi trang đang hiện **trong giờ giao dịch HOSE: 09:00–11:30 và 13:00–14:45 giờ Việt Nam**, bao gồm phiên ATC 14:30–14:45. Tạm dừng trước giờ mở cửa, nghỉ trưa, sau phiên, cuối tuần và ngày lễ theo lịch đã lưu. Nếu trang đang mở qua giờ đóng cửa, lấy thêm một lần để chốt giá rồi dừng. Mở trang ngoài giờ chỉ đọc giá đang lưu. Bản trên máy và lịch lưu GitHub lấy từ **VNDIRECT**. Nút **Lấy giá tự động / Làm mới giá** vẫn cập nhật ngay khi bấm. Giá có thể trễ; thời điểm lấy xuất hiện dưới tiêu đề bảng. VNDIRECT có ngày phiên; snapshot VPS không có ngày phiên nên để trống ngày này, không tự suy ra từ ngày lấy. Nếu nguồn lỗi, giữ giá lưu gần nhất.
 
-GitHub Actions lấy từ VNDIRECT và tự lưu bảng giá mỗi khoảng 15 phút, từ 09:07 đến 15:52 giờ Việt Nam, thứ Hai–thứ Sáu, và triển khai lại trang. Lịch GitHub có thể chạy trễ. Có thể chạy ngay workflow **Tự cập nhật giá cổ phiếu** trong tab Actions. Dữ liệu nguồn dùng nghìn đồng, được đổi sang đồng / cổ phiếu trước khi lưu.
+GitHub Actions lấy từ VNDIRECT và tự lưu bảng giá **một lần lúc 14:50 giờ Việt Nam, thứ Hai–thứ Sáu**, bỏ qua ngày lễ theo lịch đã lưu. Chỉ triển khai lại khi bảng giá thay đổi. Lịch GitHub có thể chạy trễ. Có thể chạy ngay workflow **Tự cập nhật giá cổ phiếu** trong tab Actions; chạy thủ công vẫn lấy giá ngoài giờ. Dữ liệu nguồn dùng nghìn đồng, được đổi sang đồng / cổ phiếu trước khi lưu.
 
 ![Dashboard Góp](assets/dashboard.png)
 
@@ -41,6 +43,8 @@ Nút **Chỉnh sửa giá** trên bản công khai có liên kết **Sửa giá 
 Ngân sách tự cộng **100.000đ mỗi ngày từ 30/12/2026**, tính cả hôm nay, cuối tuần và ngày không mua. Đổi ngày bắt đầu và mức tiền trong **Cài đặt danh mục**. Ngày 30/12 có 100.000đ ngân sách mới; ngày 31/12 có tổng 200.000đ, cộng với vốn đầu kỳ và vốn nộp thêm trong sổ. Mở lại hoặc mua nhiều lần cùng ngày sẽ không cộng trùng. Ứng dụng đang mở tự cập nhật ngân sách khi sang ngày mới. Đây là kế hoạch ngân sách, không phải giao dịch nạp tiền vào tài khoản chứng khoán.
 
 Đã ghi nhận **30/12/2026 mua 5 cổ phiếu CMG**. Giá thị trường được lấy tự động; **tiền mua gồm phí** vẫn để trống vì chưa được cung cấp. Bấm **Bổ sung giá** hoặc sửa dòng CMG trong **Sổ giao dịch** khi có số tiền thực trả. Tổng thiếu tiền mua hoặc giá sẽ hiện **—**, không coi là 0đ. Giá thị trường không được dùng thay cho giá vốn.
+
+Đã ghi nhận thêm **5 MBB** theo số lượng chủ danh mục xác nhận ngày **01/01/2027**. **Ngày mua và tổng tiền gồm phí chưa được cung cấp**, nên để trống; ngày xác nhận không được dùng thay ngày khớp lệnh. Dòng này không cộng thêm vốn nộp.
 
 ## Chỉ muốn thêm một dòng vào file
 

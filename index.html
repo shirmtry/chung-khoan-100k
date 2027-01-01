@@ -54,13 +54,21 @@
     <main id="main" class="main-content">
       <div id="load-error" class="error-box" role="alert" hidden></div>
       <section class="page-heading"><div><div class="eyebrow"><span></span>HÀNH TRÌNH TÍCH LŨY</div><h1 id="page-title">Chậm mà chắc<span>.</span></h1><p id="page-description">Một khoản nhỏ mỗi ngày. Một tương lai rộng mở.</p></div><div class="heading-actions"><div class="date-label" id="today-label"></div><button class="button button-primary" id="add-transaction"><svg><use href="#i-plus"/></svg>Thêm lần mua</button></div></section>
-      <div class="public-notice" id="public-notice" hidden><span><b>Bản công khai.</b> Giá tự cập nhật từ VPS; giao dịch lấy từ sổ của chủ danh mục.</span><a id="edit-online-link" href="https://github.com/shirmtry/chung-khoan-100k/edit/main/data/giao-dich.csv" target="_blank" rel="noopener">Thêm dòng trên GitHub <span>↗</span></a></div>
+      <div class="public-notice" id="public-notice" hidden><span><b>Bản công khai.</b> Giá tự cập nhật trong giờ giao dịch; số cổ theo sổ mua đã ghi.</span><a id="edit-online-link" href="https://github.com/shirmtry/chung-khoan-100k/edit/main/data/giao-dich.csv" target="_blank" rel="noopener">Thêm dòng trên GitHub <span>↗</span></a></div>
       <div id="loading" class="loading-state"><span class="loader"></span>Đang mở góc đầu tư của bạn…</div>
       <div id="dashboard" hidden>
         <div data-section="overview">
+          <section class="panel holdings-summary" aria-labelledby="holdings-summary-heading">
+            <div class="holdings-summary-heading">
+              <div><h2 id="holdings-summary-heading">Cổ phiếu đang nắm giữ</h2><p>Số cổ theo sổ giao dịch đã ghi.</p></div>
+              <div class="holdings-summary-total"><strong id="summary-quantity">—</strong><span>cổ phiếu · <b id="summary-symbol-count">—</b> mã</span></div>
+            </div>
+            <div id="holdings-summary-list" class="holdings-summary-list"></div>
+          </section>
           <section id="suc-mua" class="panel buy-panel" aria-labelledby="buy-heading" hidden>
             <div class="panel-heading">
               <div><h2 id="buy-heading">Bảng giá và sức mua lô lẻ</h2>
+                <p id="market-session-status"></p>
                 <p id="board-status"></p>
               </div>
               <button type="button" class="button button-small button-outline" id="refresh-board"><svg><use href="#i-sync"/></svg>Làm mới giá</button>
@@ -82,6 +90,7 @@
               </div>
             </div>
             <div class="buy-caption"><span id="buy-detail"></span><button type="button" id="reset-buy" hidden>Đặt lại</button></div>
+            <div class="buy-record"><span id="selected-holding"></span><button type="button" class="button button-small button-primary" id="record-selected" hidden>Ghi lần mua</button><a class="button button-small button-outline" id="record-selected-online" target="_blank" rel="noopener" hidden>Ghi lần mua trên GitHub ↗</a></div>
             <div class="saved-plan">
               <div class="plan-content">
                 <strong id="plan-summary"></strong>

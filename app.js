@@ -1,6 +1,7 @@
 import { calculatePortfolio, stateFromFiles, validateState, defaultContribution as suggestedContribution, toCSV, parseCSV, TRANSACTION_HEADERS, money, percent, today, roundMoney } from './lib/portfolio.mjs';
 import { fetchSnapshotPrices, fetchOddLotOffers, applyMarketQuotes, marketSymbols } from './lib/market-prices.mjs';
 import { estimateOddLot, spendingPlan, isMarketHoliday, nextSession } from './lib/buying-power.mjs';
+import { marketSession, shouldAutoRefreshPrices, PRICE_REFRESH_INTERVAL } from './lib/market-session.mjs';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
@@ -106,7 +107,7 @@ function render() {
   $('#repo-link').href = `https://github.com/${repository}`;
   $('#edit-online-link').href = `https://github.com/${repository}/edit/main/data/giao-dich.csv`;
   $('#sync-button').innerHTML = isLocal ? `${icon('sync')}<span>Đồng bộ GitHub</span>` : `${icon('github')}<span>Mở GitHub</span>`;
-  $('#price-hint').textContent = state.settings.autoPrices ? 'Tự lấy giá thị trường mỗi 60 giây khi mở trang · Giá có thể trễ' : 'Giá lưu trong sổ · Đơn vị đồng / cổ phiếu';
+  renderMarketStatus();
   const marketPrices = state.prices.filter(row => row.nguon);
   const sources = [...new Set(marketPrices.map(row => row.nguon))].join(' / ');
   const lastFetch = marketPrices.map(row => row.lay_luc).filter(Boolean).sort().at(-1);
@@ -119,6 +120,13 @@ function render() {
   $('#quick-date').value ||= today(); updateQuickContribution();
   $('#today-label').textContent = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
   renderBoard(); renderHoldings(); renderComparison(); renderAllocation(); renderLedger();
+}
+
+function renderMarketStatus() {
+  if (!state) return;
+  const label = state.settings.autoPrices ? marketSession().label : 'Đã tắt tự lấy giá · Dùng giá đang lưu';
+  $('#price-hint').textContent = `${label} · Giờ Việt Nam · Giá có thể trễ`;
+  $('#market-session-status').textContent = `${label} · Giờ Việt Nam`;
 }
 
 function boardPrice(symbol) {
@@ -137,7 +145,7 @@ function renderBoard() {
   const container = $('#quote-tiles');
   if (container.dataset.codes !== symbols.join(',')) {
     container.dataset.codes = symbols.join(',');
-    container.innerHTML = symbols.map(symbol => `<button type="button" data-quote="${symbol}"><b>${symbol}</b><strong></strong><small></small></button>`).join('');
+    container.innerHTML = symbols.map(symbol => `<button type="button" data-quote="${symbol}"><b>${symbol}</b><strong></strong><small></small><span class="quote-held"></span></button>`).join('');
   }
   for (const tile of container.children) {
     const symbol = tile.dataset.quote;
@@ -150,12 +158,19 @@ function renderBoard() {
     tile.setAttribute('aria-pressed', symbol === selectedSymbol);
     $('strong', tile).textContent = dong(row.gia);
     $('small', tile).textContent = offer ? `Chào bán ${money(offer.price)} × ${money(offer.volume)}` : 'Chào bán —';
+    $('.quote-held', tile).textContent = held ? `Đang giữ ${money(held.quantity)} CP` : 'Chưa ghi nhận mua';
   }
   const selected = boardPrice(selectedSymbol), book = offers.get(selectedSymbol);
   const session = selected.cap_nhat ? ` · phiên ${shortDate(selected.cap_nhat)}` : '';
   const quote = selected.lay_luc ? `${selected.nguon} lấy ${fullQuoteTime(selected.lay_luc)}${session}` : 'giá lưu trong sổ';
   const bookStatus = book ? `${book.saved ? 'Bảng lô lẻ lưu' : 'Lô lẻ'} VPS lấy ${fullQuoteTime(book.fetchedAt)} · không có ngày phiên${offersError ? ' · chưa lấy được bảng mới' : ''}` : offersError ? 'Chưa lấy được bảng lô lẻ' : updatingPrices ? 'Đang lấy giá lô lẻ…' : 'Chưa có giá lô lẻ';
-  $('#board-status').textContent = `${selectedSymbol} · Giá khớp ${quote} · ${bookStatus}${state.settings.autoPrices ? ' · Tự làm mới mỗi 60 giây' : ''}${quoteStatus ? ' · ' + quoteStatus : ''}`;
+  $('#board-status').textContent = `${selectedSymbol} · Giá khớp ${quote} · ${bookStatus}${quoteStatus ? ' · ' + quoteStatus : ''}`;
+  const held = portfolio.holdings.find(item => item.symbol === selectedSymbol);
+  $('#selected-holding').textContent = `${selectedSymbol} đang giữ: ${money(held?.quantity ?? 0)} CP theo sổ. Ghi lần mua đã khớp để cộng số cổ.`;
+  $('#record-selected').hidden = !isLocal;
+  $('#record-selected').textContent = `Ghi lần mua ${selectedSymbol}`;
+  $('#record-selected-online').hidden = isLocal;
+  $('#record-selected-online').href = $('#edit-online-link').href;
   const nextTradingSession = funds?.session ?? nextSession(renderedDate);
   $('#offer-note').textContent = isMarketHoliday(renderedDate) ? `${shortDate(renderedDate)} · Sàn nghỉ. ${nextTradingSession ? `Phiên kế tiếp ${shortDate(nextTradingSession.date)}. ` : ''}Giá tham khảo.` : 'Chọn mã để tính theo tối đa 3 mức chào bán.';
   if (!budgetEdited) $('#buy-budget').value = preview ? money(preview.budget) : funds.available == null ? '' : money(Math.max(0, funds.available));
@@ -210,6 +225,9 @@ function renderEstimate() {
 
 function renderHoldings() {
   const { holdings, totals: t } = portfolio;
+  $('#summary-quantity').textContent = money(t.quantity);
+  $('#summary-symbol-count').textContent = String(holdings.length);
+  $('#holdings-summary-list').innerHTML = holdings.length ? holdings.map(item => `<div class="holding-chip"><strong>${escapeHTML(item.symbol)}</strong><span>${money(item.quantity)} CP</span></div>`).join('') : '<p>Chưa có lần mua nào được ghi vào sổ.</p>';
   $('#holdings-body').innerHTML = holdings.length ? holdings.map(item => {
     const e = escapeHTML;
     const priceCell = isLocal ? `<input class="price-input" data-price="${e(item.symbol)}" type="number" min="1" step="1" value="${item.price ?? ''}" placeholder="Chưa nhập" aria-label="Giá mới nhất ${e(item.symbol)}" title="${item.updatedAt ? `Cập nhật ${e(item.updatedAt)}` : 'Giá nhập tay, chưa có ngày báo giá'}. Nhập giá theo đồng, Enter để lưu.">` : `<span class="price-static" title="${item.updatedAt ? `Cập nhật ${e(item.updatedAt)}` : item.source ? `Nguồn ${e(item.source)}; chỉ có thời điểm lấy, chưa xác nhận ngày phiên` : 'Giá nhập tay; chưa có ngày báo giá'}">${money(item.price)}</span>`;
@@ -343,6 +361,7 @@ function openPrices() {
 
 async function refreshMarketPrices(notify = false) {
   if (!state || saving || updatingPrices || document.querySelector('dialog[open]')) return;
+  if (!notify && (!state.settings.autoPrices || !shouldAutoRefreshPrices(lastRefresh))) return;
   updatingPrices = true;
   const button = $('#fetch-prices'), previous = state;
   const symbols = marketSymbols(state);
@@ -426,6 +445,7 @@ $('#add-transaction').addEventListener('click', () => openTransaction());
 $('#edit-prices').addEventListener('click', openPrices);
 $('#fetch-prices').addEventListener('click', () => refreshMarketPrices(true));
 $('#refresh-board').addEventListener('click', () => refreshMarketPrices(true));
+$('#record-selected').addEventListener('click', () => openTransaction(null, { ma: selectedSymbol }));
 $('#quote-tiles').addEventListener('click', event => {
   const button = event.target.closest('[data-quote]');
   if (!button || selectedSymbol === button.dataset.quote) return;
@@ -596,13 +616,16 @@ $('#csv-file').addEventListener('change', async event => {
   } catch (error) { toast(error.message, true); }
 });
 
-const refreshDay = () => { if (state && !saving && today() !== renderedDate) render(); };
+const refreshDay = () => {
+  if (state && !saving && today() !== renderedDate) render();
+  renderMarketStatus();
+};
 setInterval(refreshDay, 30000);
-setInterval(() => { if (!document.hidden && state?.settings.autoPrices) void refreshMarketPrices(); }, 60000);
+setInterval(() => { if (!document.hidden && state?.settings.autoPrices) void refreshMarketPrices(); }, PRICE_REFRESH_INTERVAL);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   refreshDay();
-  if (state?.settings.autoPrices && Date.now() - lastRefresh >= 15000) void refreshMarketPrices();
+  if (state?.settings.autoPrices) void refreshMarketPrices();
 });
 setView('overview');
 loadData();
