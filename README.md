@@ -17,7 +17,7 @@ Chọn **MBB**, **HDG**, **LPB**, **HPG**, **CTG** hoặc **CMG** ở đầu tra
 - **Tính thử** dùng tối đa ba mức chào bán trên [bảng lô lẻ HOSE của VPS](https://banggia.vps.com.vn/chung-khoan/lo-le-HOSE), giới hạn 99 cổ phiếu mỗi lệnh. Nhập giá thử để tính ở một mức giá, xóa ô để quay lại bảng bán. Khi không có bên bán hoặc nguồn lỗi, web để trống kết quả tự động. Tỷ lệ phí mặc định 0,08% là giả định theo [biểu phí MBS cho khách hàng giao dịch chủ động](https://www.mbs.com.vn/bieu-phi-giao-dich-chung-khoan-co-so/). Có thể đổi khi tính thử. Giá, khối lượng và phí thực tế có thể khác.
 - **Kế hoạch đã lưu** dùng ngân sách riêng 200.000đ ngày 31/12/2026, đã bao gồm phần góp trong ngày. Lúc 10:44:25 giờ Việt Nam, bảng bán có 49 HDG ở 15.200đ. Kế hoạch 13 CP hết 197.600đ cộng khoảng 158đ phí, còn 2.242đ. Bảng giá mới và các thao tác tính thử không làm đổi khoản dự tính đã lưu trong `data/cai-dat.json`.
 - **Tiền dư** cộng với 100.000đ mỗi ngày lịch từ ngày kế tiếp, kể cả cuối tuần và ngày lễ. Nếu không chi thêm, ngày 01/01/2027 có 102.242đ và phiên 04/01/2027 có 402.242đ. Lịch phiên kế tiếp áp dụng cho [lịch nghỉ giao dịch năm 2027](https://www.hnx.vn/vi-vn/chi-tiet-lich-nghi-gd-60024060.html). Ngày trên web tính theo giờ Việt Nam.
-- **Ghi số đã khớp** trên máy để nhập số lượng và tổng tiền thực trả. Khi sổ có HDG đúng ngày, web thay khoản tạm tính bằng chi phí trong sổ, kể cả khi khớp nhiều lần. Các khoản mua và vốn nộp thêm từ ngày lập kế hoạch cũng được tính. Nếu còn thiếu chi phí của giao dịch từ mốc đó, số dư chờ bổ sung. Kế hoạch không tạo giao dịch, không cộng vào vốn đã nộp và không đọc số dư MBS. Khoản CMG ngày 30/12 vẫn chờ tiền mua để tính lãi lỗ toàn danh mục.
+- **Ghi số đã khớp** trên máy để nhập số lượng và tổng tiền thực trả. Khi sổ có HDG đúng ngày, web thay khoản tạm tính bằng chi phí trong sổ, kể cả khi khớp nhiều lần. Các khoản mua và vốn nộp thêm từ ngày lập kế hoạch cũng được tính. Nếu còn thiếu chi phí của giao dịch từ mốc đó, số dư chờ bổ sung. Kế hoạch không tạo giao dịch, không cộng vào vốn đã nộp và không đọc số dư MBS. CMG và MBB hiện dùng vốn ước tính có nhãn để tính đủ tổng; có thể thay bằng tiền thực trả khi có lịch sử khớp lệnh.
 - **Không khớp** trên máy để giữ toàn bộ ngân sách chưa chi cho ngày tiếp theo. Bấm **Dùng lại dự tính** nếu muốn khôi phục kế hoạch. Sau khi thay đổi trên máy, bấm **Đồng bộ GitHub** để cập nhật bản web. Nếu mã theo dõi chưa có giá mới từ VNDIRECT, web trên máy thử lấy thêm giá VPS để hiển thị.
 
 Trên web công khai, giá danh mục tự lấy từ **VPS** mỗi 60 giây khi trang đang hiện **trong giờ giao dịch HOSE: 09:00–11:30 và 13:00–14:45 giờ Việt Nam**, bao gồm phiên ATC 14:30–14:45. Tạm dừng trước giờ mở cửa, nghỉ trưa, sau phiên, cuối tuần và ngày lễ theo lịch đã lưu. Nếu trang đang mở qua giờ đóng cửa, lấy thêm một lần để chốt giá rồi dừng. Mở trang ngoài giờ chỉ đọc giá đang lưu. Bản trên máy và lịch lưu GitHub lấy từ **VNDIRECT**. Nút **Lấy giá tự động / Làm mới giá** vẫn cập nhật ngay khi bấm. Giá có thể trễ; thời điểm lấy xuất hiện dưới tiêu đề bảng. VNDIRECT có ngày phiên; snapshot VPS không có ngày phiên nên để trống ngày này, không tự suy ra từ ngày lấy. Nếu nguồn lỗi, giữ giá lưu gần nhất.
@@ -42,16 +42,18 @@ Nút **Chỉnh sửa giá** trên bản công khai có liên kết **Sửa giá 
 
 Ngân sách tự cộng **100.000đ mỗi ngày từ 30/12/2026**, tính cả hôm nay, cuối tuần và ngày không mua. Đổi ngày bắt đầu và mức tiền trong **Cài đặt danh mục**. Ngày 30/12 có 100.000đ ngân sách mới; ngày 31/12 có tổng 200.000đ, cộng với vốn đầu kỳ và vốn nộp thêm trong sổ. Mở lại hoặc mua nhiều lần cùng ngày sẽ không cộng trùng. Ứng dụng đang mở tự cập nhật ngân sách khi sang ngày mới. Đây là kế hoạch ngân sách, không phải giao dịch nạp tiền vào tài khoản chứng khoán.
 
-Đã ghi nhận **30/12/2026 mua 5 cổ phiếu CMG**. Giá thị trường được lấy tự động; **tiền mua gồm phí** vẫn để trống vì chưa được cung cấp. Bấm **Bổ sung giá** hoặc sửa dòng CMG trong **Sổ giao dịch** khi có số tiền thực trả. Tổng thiếu tiền mua hoặc giá sẽ hiện **—**, không coi là 0đ. Giá thị trường không được dùng thay cho giá vốn.
+Đã ghi nhận **30/12/2026 mua 5 cổ phiếu CMG**. Theo yêu cầu điền đủ giá trị, vốn được **ước tính 86.069đ** từ giá đóng cửa VNDIRECT phiên 30/12/2026 là 17.200đ × 5 CP + 69đ phí giả định (0,08%). Đây là vốn tham khảo, chưa xác nhận giá khớp và phí thực trả.
 
-Đã ghi nhận thêm **5 MBB** theo số lượng chủ danh mục xác nhận ngày **01/01/2027**. **Ngày mua và tổng tiền gồm phí chưa được cung cấp**, nên để trống; ngày xác nhận không được dùng thay ngày khớp lệnh. Dòng này không cộng thêm vốn nộp.
+Đã ghi nhận **5 MBB** theo số lượng chủ danh mục xác nhận ngày **01/01/2027**. Vốn **ước tính 85.068đ** từ giá đóng cửa VNDIRECT phiên tham khảo 31/12/2026 là 17.000đ × 5 CP + 68đ phí giả định (0,08%). Ngày mua chưa được cung cấp nên vẫn để trống; ngày phiên tham khảo không được dùng thay ngày khớp. Dòng này không cộng thêm vốn nộp.
+
+Tổng vốn sau khi bổ sung hai khoản ước tính là **444.437đ**. Bảng, tổng vốn, lãi/lỗ và số dư ngân sách đều thể hiện có sử dụng ước tính. Nguồn, thời điểm tra và cách tính lưu trong [`data/gia-von-uoc-tinh-2027-01-01.json`](data/gia-von-uoc-tinh-2027-01-01.json). Khi nhập tiền mua thực tế trong **Sổ giao dịch**, bỏ chọn **Giá vốn ước tính**. Số ước tính được giữ cố định khi giá thị trường cập nhật.
 
 ## Chỉ muốn thêm một dòng vào file
 
 File **`data/giao-dich.csv`** có các cột:
 
 ```csv
-ngay,ma,so_luong,tong_tien,von_nop,ghi_chu
+ngay,ma,so_luong,tong_tien,von_nop,ghi_chu,uoc_tinh
 ```
 
 Ví dụ cú pháp cho một lần mua mới (thay bằng dữ liệu thực tế):
@@ -66,6 +68,7 @@ Ví dụ cú pháp cho một lần mua mới (thay bằng dữ liệu thực t�
 - `tong_tien`: tổng tiền đã trả, gồm phí mua; nhập số nguyên đồng, không phân cách nghìn. Để trống nếu chưa biết, bổ sung sau; không nhập 0 để thay cho giá chưa biết.
 - `von_nop`: vốn nộp thêm ngoài ngân sách tự cộng. Từ ngày bắt đầu kế hoạch, mặc định 0đ khi để trống để tránh tính hai lần 100.000đ mỗi ngày. Vốn đầu kỳ và vốn trước ngày bắt đầu vẫn được cộng riêng. Nếu cài đặt chưa có ngày bắt đầu, giữ cách cũ: mặc định 100.000đ cho ngày mua mới, 0đ cho các dòng cùng ngày tiếp theo.
 - `ghi_chu`: tùy chọn. Nếu có dấu phẩy, đặt cả ghi chú trong ngoặc kép.
+- `uoc_tinh`: `true` khi tiền mua là số ước tính; trống hoặc `false` khi dùng số thực nhập. CSV cũ không có cột này vẫn đọc được. Cờ ước tính được giữ khi lưu, đồng bộ và xuất/nhập CSV.
 
 Nếu thêm mã chưa có, bổ sung một dòng vào **`data/gia.csv`**:
 
@@ -93,7 +96,7 @@ Ba khoản đầu kỳ giữ nguyên dữ liệu chủ danh mục cung cấp:
 
 Các dòng này chưa có ngày mua và các mức giá ban đầu chưa có ngày báo giá. **Vốn nộp đầu kỳ tạm tính 3 × 100.000đ = 300.000đ theo kế hoạch**, chỉnh được bằng cách sửa từng dòng trong Sổ giao dịch. Đây là giả định ngân sách, không phải lịch sử nạp tiền đã được xác minh.
 
-Các số dưới đây minh họa riêng ba khoản đầu kỳ. Tổng danh mục gồm CMG chỉ tính được đầy đủ sau khi bổ sung tiền mua và giá CMG.
+Các số dưới đây minh họa riêng ba khoản đầu kỳ. Danh mục hiện có thêm CMG và MBB; hai khoản này dùng vốn ước tính có nhãn như mô tả ở trên.
 
 - **Vốn thực mua** = tổng tiền mua đã gồm phí: 273.300đ cho ba khoản đầu kỳ.
 - **Giá trị hiện tại** = tổng số lượng × giá nhập tay: 269.450đ cho ba khoản đầu kỳ.
@@ -101,7 +104,7 @@ Các số dưới đây minh họa riêng ba khoản đầu kỳ. Tổng danh m�
 - **Lãi/lỗ ròng** = thực nhận dự tính − vốn thực mua: −4.389đ, tương đương −1,61%.
 - **Tỷ trọng** = giá trị hiện tại từng mã / tổng giá trị hiện tại; không tính tiền còn theo ngân sách.
 - **Vốn theo kế hoạch** = vốn đầu kỳ và vốn nộp thêm trong sổ + số ngày từ ngày bắt đầu đến hôm nay × ngân sách mỗi ngày. Ngày 30/12/2026: 300.000đ + 100.000đ = 400.000đ.
-- **Còn theo ngân sách** = vốn theo kế hoạch − vốn thực mua. Khi chưa biết tiền mua CMG, số còn lại hiện **—**. Đây là số dư theo kế hoạch, không đọc số dư công ty chứng khoán.
+- **Còn theo ngân sách** = vốn theo kế hoạch − vốn theo sổ. Khi có vốn ước tính, số dư cũng là tạm tính. Chỉ để **—** khi còn giao dịch thiếu tiền mua. Đây là số dư theo kế hoạch, không đọc số dư công ty chứng khoán.
 
 Tính từ số gốc rồi làm tròn đến đồng, trường hợp nửa đồng làm tròn ra xa số 0. Ví dụ lỗ HPG −432,5đ hiển thị −433đ. Tổng thực nhận hiển thị 268.911đ; cộng ba ô thực nhận đã làm tròn có thể chênh 1đ.
 

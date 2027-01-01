@@ -1,6 +1,6 @@
-ngay,ma,so_luong,tong_tien,von_nop,ghi_chu
-,LPB,3,96600,100000,Số dư đầu kỳ do chủ danh mục cung cấp
-,HPG,5,91500,100000,Số dư đầu kỳ do chủ danh mục cung cấp
-,CTG,3,85200,100000,Số dư đầu kỳ do chủ danh mục cung cấp
-2026-12-30,CMG,5,,0,Mua 5 cổ phiếu; chờ bổ sung tổng tiền mua gồm phí
-,MBB,5,,0,Chủ danh mục xác nhận đang giữ 5 MBB; chờ bổ sung ngày và tổng tiền mua gồm phí
+ngay,ma,so_luong,tong_tien,von_nop,ghi_chu,uoc_tinh
+,LPB,3,96600,100000,Số dư đầu kỳ do chủ danh mục cung cấp,
+,HPG,5,91500,100000,Số dư đầu kỳ do chủ danh mục cung cấp,
+,CTG,3,85200,100000,Số dư đầu kỳ do chủ danh mục cung cấp,
+2026-12-30,CMG,5,86069,0,Ước tính: 5 CP × giá đóng cửa VNDIRECT 2026-12-30 17200đ + phí giả định 0.08%; chưa xác nhận giá khớp và phí thực trả,true
+,MBB,5,85068,0,Ước tính: 5 CP × giá đóng cửa VNDIRECT 2026-12-31 17000đ + phí giả định 0.08%; chưa xác nhận giá khớp và phí thực trả; chưa xác định ngày mua,true

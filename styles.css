@@ -27,6 +27,7 @@
 .holdings-panel .panel-heading{flex-wrap:wrap}.form-grid .checkbox-label{display:grid;grid-template-columns:20px 1fr;align-items:center}.form-grid .checkbox-label input{width:17px;height:17px;accent-color:var(--green);margin:0}.checkbox-label small{grid-column:2}#quote-status{max-width:480px;color:#65836c;overflow-wrap:anywhere}
 
 /* Bảng giá và dự tính mua lô lẻ */
+.cost-estimate-badge{display:block;font-size:9px;font-weight:500;line-height:1.5;color:#8b652d;margin-top:4px;white-space:nowrap}.data-notice>a{flex-shrink:0}
 .holdings-summary{padding:20px 23px;margin-bottom:20px;font-variant-numeric:tabular-nums}
 .holdings-summary-heading{display:flex;align-items:center;justify-content:space-between;gap:15px}
 .holdings-summary-heading h2{font-size:15px}.holdings-summary-heading p{font-size:11px;line-height:1.6;color:#607567;margin-top:6px}

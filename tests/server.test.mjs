@@ -92,6 +92,23 @@ test('lưu giao dịch chờ bổ sung giá và tiền mua, đọc lại rồi s
   assert.equal(completed.body.settings.budgetStartDate, '2026-12-30');
 });
 
+test('lưu và đọc lại cờ vốn ước tính; cho thay bằng tổng tiền thực trả', async () => {
+  const state = (await api('/api/state')).body;
+  const quantity = state.transactions[0].so_luong;
+  state.transactions[0].uoc_tinh = true;
+  const saved = await api('/api/state', state);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.transactions[0].uoc_tinh, true);
+  const reloaded = (await api('/api/state')).body;
+  assert.equal(reloaded.transactions[0].uoc_tinh, true);
+  assert.equal(reloaded.transactions[0].so_luong, quantity);
+  assert.match(await readFile(path.join(fixture, 'data/giao-dich.csv'), 'utf8'), /ghi_chu,uoc_tinh/);
+  reloaded.transactions[0].uoc_tinh = false;
+  const actual = await api('/api/state', reloaded);
+  assert.equal(actual.status, 200);
+  assert.equal(actual.body.transactions[0].uoc_tinh, undefined);
+});
+
 test('đồng bộ Git commit đúng dữ liệu và push được tới remote', async () => {
   const remote = path.join(fixture, '.local', 'remote.git');
   await run('git', ['init', '--bare', remote], { windowsHide: true });

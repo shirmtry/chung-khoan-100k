@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "status": "estimated",
+  "note": "Theo yêu cầu điền đủ các giá trị còn thiếu. Dùng giá đóng cửa công khai làm cơ sở ước tính vốn; không xác nhận giá khớp lệnh, phí hoặc ngày mua thực tế. Giá lô lẻ có thể khác giá đóng cửa lô chẵn. MBB chưa biết ngày mua nên tham chiếu phiên gần nhất đã xác minh 31/12/2026.",
+  "feeSource": "https://www.mbs.com.vn/bieu-phi-giao-dich-chung-khoan-co-so/",
+  "feeNote": "Giả định phí mua 0.08% cho khách hàng giao dịch chủ động; phí tài khoản thực tế có thể khác. Phí làm tròn đến đồng.",
+  "entries": [
+    {
+      "symbol": "CMG",
+      "quantity": 5,
+      "transactionDate": "2026-12-30",
+      "referenceSession": "2026-12-30",
+      "unitPrice": 17200,
+      "subtotal": 86000,
+      "feePercent": 0.08,
+      "fee": 69,
+      "total": 86069,
+      "isEstimate": true,
+      "quote": {
+        "date": "2026-12-30",
+        "open": 18100,
+        "high": 18150,
+        "low": 17100,
+        "close": 17200
+      },
+      "source": "https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=CMG&from=1797699600&to=1798813353",
+      "checkedAt": "2027-01-01T14:22:33.299Z"
+    },
+    {
+      "symbol": "MBB",
+      "quantity": 5,
+      "transactionDate": null,
+      "referenceSession": "2026-12-31",
+      "unitPrice": 17000,
+      "subtotal": 85000,
+      "feePercent": 0.08,
+      "fee": 68,
+      "total": 85068,
+      "isEstimate": true,
+      "quote": {
+        "date": "2026-12-31",
+        "open": 17000,
+        "high": 17200,
+        "low": 16950,
+        "close": 17000
+      },
+      "source": "https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=MBB&from=1797699600&to=1798813353",
+      "checkedAt": "2027-01-01T14:22:33.299Z"
+    }
+  ]
+}

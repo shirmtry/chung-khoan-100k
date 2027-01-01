@@ -10,6 +10,7 @@ const icon = (name, className = '') => `<svg class="${className}" aria-hidden="t
 const signedMoney = value => `${value > 0 ? '+' : ''}${money(value)}`;
 const signedPercent = value => `${value > 0 ? '+' : ''}${percent(value)}`;
 const direction = value => value < 0 ? 'negative' : value > 0 ? 'positive' : '';
+const estimateBadge = estimated => estimated ? '<small class="cost-estimate-badge">Ước tính</small>' : '';
 let state, portfolio, isLocal = false, saving = false, currentView = 'overview', pendingImport, transactionFromQuick = false;
 let renderedDate;
 let updatingPrices = false, quoteStatus = '';
@@ -75,6 +76,7 @@ function render() {
   portfolio = calculatePortfolio(state, renderedDate);
   funds = spendingPlan(state, renderedDate);
   const { totals: t, holdings } = portfolio;
+  const hasEstimates = t.estimatedCostCount > 0;
   const values = {
     'stat-market': money(t.marketValue), 'stat-net': `${money(t.netValue)} đ`,
     'stat-cost': money(t.cost), 'stat-profit': signedMoney(t.netProfit),
@@ -85,6 +87,9 @@ function render() {
     'holdings-count': `${holdings.length} mã`, 'nav-count': String(t.purchaseCount),
     'ledger-purchases': String(t.purchaseCount), 'ledger-cost': `${money(t.cost)} đ`,
     'ledger-budget': `${money(state.settings.dailyBudget)} đ`,
+    'stat-cost-label': hasEstimates ? 'Vốn đã mua · Tạm tính' : 'Tổng tiền đã đầu tư',
+    'stat-profit-label': hasEstimates ? 'Lãi / lỗ ròng · Tạm tính' : 'Lãi / lỗ ròng',
+    'cash-label': hasEstimates ? 'Còn theo ngân sách · Tạm tính' : 'Còn theo ngân sách',
     'fee-footer': `Khấu trừ bán dự tính: ${percent(state.settings.sellDeductionRate)} · Có thể chỉnh trong cài đặt`
   };
   for (const [id, value] of Object.entries(values)) {
@@ -101,6 +106,10 @@ function render() {
   $('#incomplete-notice').hidden = !incomplete;
   const missingCosts = [...new Set(state.transactions.filter(row => row.tong_tien == null).map(row => row.ma))];
   $('#incomplete-description').textContent = `Cần bổ sung ${[t.pendingCostCount ? `tiền mua gồm phí của ${missingCosts.join(', ')}` : '', t.pendingPriceCount ? `giá mới nhất cho ${t.pendingPriceCount} mã` : ''].filter(Boolean).join(' và ')}. Các tổng chưa đủ dữ liệu hiển thị “—”.`;
+  $('#estimated-notice').hidden = !hasEstimates;
+  const estimatedSymbols = [...new Set(state.transactions.filter(row => row.uoc_tinh).map(row => row.ma))];
+  $('#estimated-description').textContent = `Giá vốn ${estimatedSymbols.join(', ')} đang dùng số ước tính từ giá tham khảo cộng phí giả định. Tổng vốn, lãi/lỗ và số dư ngân sách có sử dụng các số ước tính này. Sửa lại khi có tổng tiền thực trả.`;
+  $('#cost-basis').textContent = hasEstimates ? 'Có vốn ước tính · Đã gồm phí mua' : 'Đã gồm phí mua';
   $('#complete-data').hidden = !isLocal;
   $('#public-notice').hidden = isLocal;
   const repository = state.settings.repository;
@@ -231,9 +240,9 @@ function renderHoldings() {
   $('#holdings-body').innerHTML = holdings.length ? holdings.map(item => {
     const e = escapeHTML;
     const priceCell = isLocal ? `<input class="price-input" data-price="${e(item.symbol)}" type="number" min="1" step="1" value="${item.price ?? ''}" placeholder="Chưa nhập" aria-label="Giá mới nhất ${e(item.symbol)}" title="${item.updatedAt ? `Cập nhật ${e(item.updatedAt)}` : 'Giá nhập tay, chưa có ngày báo giá'}. Nhập giá theo đồng, Enter để lưu.">` : `<span class="price-static" title="${item.updatedAt ? `Cập nhật ${e(item.updatedAt)}` : item.source ? `Nguồn ${e(item.source)}; chỉ có thời điểm lấy, chưa xác nhận ngày phiên` : 'Giá nhập tay; chưa có ngày báo giá'}">${money(item.price)}</span>`;
-    return `<tr><td><div class="holding-identity"><div class="ticker-logo" style="--ticker-color:${item.color}">${e(item.symbol)}</div><div><strong>${e(item.symbol)}</strong><small>${e(item.name)}</small></div></div></td><td class="numeric">${money(item.quantity)}</td><td class="numeric" title="Giá vốn bình quân ${money(item.averageCost)}đ / cổ phiếu">${money(item.cost)}</td><td class="numeric">${priceCell}</td><td class="numeric">${money(item.marketValue)}</td><td class="numeric" title="Khấu trừ dự tính ${percent(state.settings.sellDeductionRate)}">${money(item.netValue)}</td><td class="numeric ${direction(item.netProfit)}">${signedMoney(item.netProfit)}</td><td class="numeric"><span class="pnl-badge ${direction(item.roi)}">${signedPercent(item.roi)}</span></td><td class="numeric weight-cell"><span>${percent(item.weight, 1)}</span><span class="weight-track"><i style="width:${item.weight * 100}%"></i></span></td></tr>`;
+    return `<tr><td><div class="holding-identity"><div class="ticker-logo" style="--ticker-color:${item.color}">${e(item.symbol)}</div><div><strong>${e(item.symbol)}</strong><small>${e(item.name)}</small></div></div></td><td class="numeric">${money(item.quantity)}</td><td class="numeric" title="Giá vốn bình quân ${money(item.averageCost)}đ / cổ phiếu${item.estimatedCostCount ? ' · Có sử dụng vốn ước tính' : ''}">${money(item.cost)}${estimateBadge(item.estimatedCostCount)}</td><td class="numeric">${priceCell}</td><td class="numeric">${money(item.marketValue)}</td><td class="numeric" title="Khấu trừ dự tính ${percent(state.settings.sellDeductionRate)}">${money(item.netValue)}</td><td class="numeric ${direction(item.netProfit)}">${signedMoney(item.netProfit)}</td><td class="numeric"><span class="pnl-badge ${direction(item.roi)}">${signedPercent(item.roi)}</span></td><td class="numeric weight-cell"><span>${percent(item.weight, 1)}</span><span class="weight-track"><i style="width:${item.weight * 100}%"></i></span></td></tr>`;
   }).join('') : '<tr><td colspan="9" class="empty-state">Danh mục đang trống. Thêm lần mua đầu tiên để bắt đầu.</td></tr>';
-  $('#holdings-footer').innerHTML = `<tr><td>TỔNG DANH MỤC</td><td class="numeric">${money(t.quantity)}</td><td class="numeric">${money(t.cost)}</td><td></td><td class="numeric">${money(t.marketValue)}</td><td class="numeric">${money(t.netValue)}</td><td class="numeric ${direction(t.netProfit)}">${signedMoney(t.netProfit)}</td><td class="numeric ${direction(t.roi)}">${signedPercent(t.roi)}</td><td class="numeric">${percent(t.marketValue == null ? null : t.marketValue ? 1 : 0, 1)}</td></tr>`;
+  $('#holdings-footer').innerHTML = `<tr><td>TỔNG DANH MỤC${estimateBadge(t.estimatedCostCount)}</td><td class="numeric">${money(t.quantity)}</td><td class="numeric">${money(t.cost)}</td><td></td><td class="numeric">${money(t.marketValue)}</td><td class="numeric">${money(t.netValue)}</td><td class="numeric ${direction(t.netProfit)}">${signedMoney(t.netProfit)}</td><td class="numeric ${direction(t.roi)}">${signedPercent(t.roi)}</td><td class="numeric">${percent(t.marketValue == null ? null : t.marketValue ? 1 : 0, 1)}</td></tr>`;
 }
 
 function renderComparison() {
@@ -254,7 +263,7 @@ function renderComparison() {
   holdings.forEach((item, index) => {
     const center = left + slot * (index + .5), barWidth = Math.min(28, slot / 4), gap = 5;
     const costHeight = item.cost / maximumTick * chartHeight, marketHeight = item.marketValue / maximumTick * chartHeight;
-    if (item.cost != null) svg += `<rect x="${center - barWidth - gap / 2}" y="${bottom - costHeight}" width="${barWidth}" height="${costHeight}" rx="4" fill="#e4e9db"><title>${escapeHTML(item.symbol)}: vốn ${money(item.cost)}đ</title></rect>`;
+    if (item.cost != null) svg += `<rect x="${center - barWidth - gap / 2}" y="${bottom - costHeight}" width="${barWidth}" height="${costHeight}" rx="4" fill="#e4e9db"><title>${escapeHTML(item.symbol)}: vốn ${money(item.cost)}đ${item.estimatedCostCount ? ' (ước tính)' : ''}</title></rect>`;
     if (item.marketValue != null) svg += `<rect x="${center + gap / 2}" y="${bottom - marketHeight}" width="${barWidth}" height="${marketHeight}" rx="4" fill="#3b6a56"><title>${escapeHTML(item.symbol)}: giá trị hiện tại ${money(item.marketValue)}đ</title></rect>`;
     if (item.cost == null || item.marketValue == null) svg += `<text x="${center}" y="${bottom - Math.max(costHeight, marketHeight) - 8}" text-anchor="middle" fill="#986b3c" font-size="8">Chưa đủ giá</text>`;
     svg += `<text x="${center}" y="191" text-anchor="middle" fill="#718264" font-size="9" font-weight="500">${escapeHTML(item.symbol)}</text>`;
@@ -288,7 +297,7 @@ function renderLedger() {
   $('#ledger-body').innerHTML = records.map(row => {
     const date = row.ngay ? row.ngay.split('-').reverse().join('/') : '<span class="opening-badge">Đầu kỳ</span>';
     const actions = isLocal ? `<span class="row-actions"><button type="button" class="icon-button" data-edit="${row.index}" title="Sửa lần mua ${escapeHTML(row.ma)}" aria-label="Sửa lần mua ${escapeHTML(row.ma)}">${icon('edit')}</button><button type="button" class="icon-button delete" data-delete="${row.index}" title="Xóa lần mua ${escapeHTML(row.ma)}" aria-label="Xóa lần mua ${escapeHTML(row.ma)}">${icon('trash')}</button></span>` : '<span class="muted">—</span>';
-    return `<tr><td>${date}</td><td><strong class="ledger-ticker">${escapeHTML(row.ma)}</strong></td><td class="numeric">${money(row.so_luong)}</td><td class="numeric">${money(row.tong_tien)}</td><td class="numeric">${money(row.von_nop)}</td><td class="ledger-note" title="${escapeHTML(row.ghi_chu)}">${escapeHTML(row.ghi_chu) || '—'}</td><td class="numeric">${actions}</td></tr>`;
+    return `<tr><td>${date}</td><td><strong class="ledger-ticker">${escapeHTML(row.ma)}</strong></td><td class="numeric">${money(row.so_luong)}</td><td class="numeric">${money(row.tong_tien)}${estimateBadge(row.uoc_tinh)}</td><td class="numeric">${money(row.von_nop)}</td><td class="ledger-note" title="${escapeHTML(row.ghi_chu)}">${escapeHTML(row.ghi_chu) || '—'}</td><td class="numeric">${actions}</td></tr>`;
   }).join('') || '<tr><td class="empty-state" colspan="7">Chưa có lần mua phù hợp.</td></tr>';
 }
 
@@ -341,7 +350,10 @@ function openTransaction(index = null, draft = null) {
   form.elements.index.value = index ?? '';
   $('#transaction-title').textContent = index == null ? 'Ghi lần mua mới' : 'Sửa lần mua';
   const row = index == null ? { ngay: today(), von_nop: defaultContribution(today()), ...draft } : state.transactions[index];
-  for (const key of TRANSACTION_HEADERS) if (row[key] != null) form.elements[key].value = row[key];
+  for (const key of TRANSACTION_HEADERS) {
+    if (key === 'uoc_tinh') form.elements[key].checked = row[key] === true;
+    else if (row[key] != null) form.elements[key].value = row[key];
+  }
   form.elements.gia.value = state.prices.find(price => price.ma === String(row.ma).toUpperCase())?.gia ?? '';
   showDialog('#transaction-dialog');
 }
@@ -599,8 +611,8 @@ $('#sync-button').addEventListener('click', async () => {
 $('#export-transactions').addEventListener('click', () => { if (state) download(`giao-dich-${today()}.csv`, toCSV(TRANSACTION_HEADERS, state.transactions, true)); });
 $('#export-holdings').addEventListener('click', () => {
   if (!portfolio) return;
-  const headers = ['Ma CP', 'Tong SL dang giu', 'Tong tien da bo ra (+phi)', 'Gia moi nhat', 'Tong gia tri theo gia moi', 'Thuc nhan (-phi ban/thue)', 'Lai/Lo rong (VND)', '% Lai/Lo tren von', 'Ty trong tai san'];
-  const make = (symbol, item, price = '') => Object.fromEntries(headers.map((header, index) => [header, [symbol, item.quantity, roundMoney(item.cost), price, roundMoney(item.marketValue), roundMoney(item.netValue), roundMoney(item.netProfit), percent(item.roi), percent(item.marketValue == null ? null : 'weight' in item ? item.weight : item.marketValue ? 1 : 0, 1)][index]]));
+  const headers = ['Ma CP', 'Tong SL dang giu', 'Tong tien da bo ra (+phi)', 'Gia moi nhat', 'Tong gia tri theo gia moi', 'Thuc nhan (-phi ban/thue)', 'Lai/Lo rong (VND)', '% Lai/Lo tren von', 'Ty trong tai san', 'Tinh chat gia von'];
+  const make = (symbol, item, price = '') => Object.fromEntries(headers.map((header, index) => [header, [symbol, item.quantity, roundMoney(item.cost), price, roundMoney(item.marketValue), roundMoney(item.netValue), roundMoney(item.netProfit), percent(item.roi), percent(item.marketValue == null ? null : 'weight' in item ? item.weight : item.marketValue ? 1 : 0, 1), item.estimatedCostCount ? 'Co uoc tinh' : 'Theo so da nhap'][index]]));
   download(`danh-muc-${today()}.csv`, toCSV(headers, [...portfolio.holdings.map(item => make(item.symbol, item, item.price)), make('TONG', portfolio.totals)], true));
 });
 $('#import-transactions').addEventListener('click', () => { if (requireLocal()) { $('#csv-file').value = ''; $('#csv-file').click(); } });
