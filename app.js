@@ -1,6 +1,6 @@
 import { calculatePortfolio, stateFromFiles, validateState, defaultContribution as suggestedContribution, toCSV, parseCSV, TRANSACTION_HEADERS, money, percent, today, roundMoney } from './lib/portfolio.mjs';
 import { fetchSnapshotPrices, fetchOddLotOffers, applyMarketQuotes, marketSymbols } from './lib/market-prices.mjs';
-import { estimateOddLot, spendingPlan, isMarketHoliday } from './lib/buying-power.mjs';
+import { estimateOddLot, spendingPlan, isMarketHoliday, nextSession } from './lib/buying-power.mjs';
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
@@ -18,6 +18,12 @@ const dong = value => value == null ? '—' : `${money(value)} đ`;
 const shortDate = date => date.split('-').reverse().join('/');
 const fillDetails = result => result.fills.map(fill => `${fill.quantity} × ${money(fill.price)} đ`).join(' + ') || '0 CP';
 const quoteTime = value => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', timeStyle: 'medium' }).format(new Date(value));
+const fullQuoteTime = value => `${shortDate(today(new Date(value)))} ${quoteTime(value)}`;
+const defaultBuySymbol = () => state.settings.buyingPreview?.symbol ?? state.settings.purchasePlan?.symbol;
+const savedOffers = () => {
+  const preview = state.settings.buyingPreview;
+  return preview ? new Map([[preview.symbol, { ...preview.offer, saved: true }]]) : new Map();
+};
 
 function toast(message, error = false) {
   const item = document.createElement('div');
@@ -48,7 +54,7 @@ async function loadData(notify = false) {
       }));
       state = stateFromFiles(...files); isLocal = false;
     }
-    offers = new Map(); offersError = false; quoteStatus = ''; watchQuote = null;
+    offers = savedOffers(); offersError = false; quoteStatus = ''; watchQuote = null;
     render();
     $('#load-error').hidden = true; $('#dashboard').hidden = false;
     if (!notify && location.hash === '#suc-mua') $('#suc-mua').scrollIntoView();
@@ -117,15 +123,17 @@ function render() {
 
 function boardPrice(symbol) {
   const price = state.prices.find(row => row.ma === symbol);
-  return watchQuote?.ma === symbol && watchQuote.lay_luc > price.lay_luc && !portfolio.holdings.some(h => h.symbol === symbol) ? watchQuote : price;
+  return watchQuote?.ma === symbol && watchQuote.lay_luc > (price?.lay_luc ?? '') && !portfolio.holdings.some(h => h.symbol === symbol) ? watchQuote : price;
 }
 
 function renderBoard() {
   const plan = state.settings.purchasePlan;
-  $('#suc-mua').hidden = !funds;
-  if (!funds) return;
-  const symbols = [plan.symbol, ...marketSymbols(state).filter(symbol => symbol !== plan.symbol)];
-  if (!symbols.includes(selectedSymbol)) { selectedSymbol = plan.symbol; $('#buy-price').value = ''; }
+  const preview = state.settings.buyingPreview;
+  $('#suc-mua').hidden = !funds && !preview;
+  if (!funds && !preview) return;
+  const focus = defaultBuySymbol();
+  const symbols = [focus, ...marketSymbols(state).filter(symbol => symbol !== focus)];
+  if (!symbols.includes(selectedSymbol)) { selectedSymbol = focus; $('#buy-price').value = ''; }
   const container = $('#quote-tiles');
   if (container.dataset.codes !== symbols.join(',')) {
     container.dataset.codes = symbols.join(',');
@@ -145,15 +153,18 @@ function renderBoard() {
   }
   const selected = boardPrice(selectedSymbol), book = offers.get(selectedSymbol);
   const session = selected.cap_nhat ? ` · phiên ${shortDate(selected.cap_nhat)}` : '';
-  const quote = selected.lay_luc ? `${selected.nguon} ${quoteTime(selected.lay_luc)}${session}` : 'giá lưu trong sổ';
-  const bookStatus = offersError ? 'Chưa lấy được bảng lô lẻ' : book ? `Lô lẻ VPS ${quoteTime(book.fetchedAt)}` : updatingPrices ? 'Đang lấy giá lô lẻ…' : 'Chưa có giá lô lẻ';
+  const quote = selected.lay_luc ? `${selected.nguon} lấy ${fullQuoteTime(selected.lay_luc)}${session}` : 'giá lưu trong sổ';
+  const bookStatus = book ? `${book.saved ? 'Bảng lô lẻ lưu' : 'Lô lẻ'} VPS lấy ${fullQuoteTime(book.fetchedAt)} · không có ngày phiên${offersError ? ' · chưa lấy được bảng mới' : ''}` : offersError ? 'Chưa lấy được bảng lô lẻ' : updatingPrices ? 'Đang lấy giá lô lẻ…' : 'Chưa có giá lô lẻ';
   $('#board-status').textContent = `${selectedSymbol} · Giá khớp ${quote} · ${bookStatus}${state.settings.autoPrices ? ' · Tự làm mới mỗi 60 giây' : ''}${quoteStatus ? ' · ' + quoteStatus : ''}`;
-  $('#offer-note').textContent = isMarketHoliday(renderedDate) ? 'Hôm nay sàn nghỉ. Giá chỉ để tham khảo.' : 'Chọn mã để tính theo tối đa 3 mức chào bán.';
-  if (!budgetEdited) $('#buy-budget').value = funds.available == null ? '' : money(Math.max(0, funds.available));
-  if (!feeEdited) $('#buy-fee').value = String(plan.feePercent).replace('.', ',');
+  const nextTradingSession = funds?.session ?? nextSession(renderedDate);
+  $('#offer-note').textContent = isMarketHoliday(renderedDate) ? `${shortDate(renderedDate)} · Sàn nghỉ. ${nextTradingSession ? `Phiên kế tiếp ${shortDate(nextTradingSession.date)}. ` : ''}Giá tham khảo.` : 'Chọn mã để tính theo tối đa 3 mức chào bán.';
+  if (!budgetEdited) $('#buy-budget').value = preview ? money(preview.budget) : funds.available == null ? '' : money(Math.max(0, funds.available));
+  if (!feeEdited) $('#buy-fee').value = String(preview?.feePercent ?? plan.feePercent).replace('.', ',');
   $('#buy-price').placeholder = book?.levels.length ? money(book.levels[0].price) : 'Nhập giá';
   renderEstimate();
 
+  $('.saved-plan').hidden = !funds;
+  if (!funds) return;
   const { estimate, remaining, daily, skipped, tomorrow, session: next, sessionBudget } = funds;
   const origin = `${plan.symbol} · ${shortDate(plan.date)}`;
   $('#plan-summary').textContent = estimate ? `Kế hoạch đã lưu · ${estimate.quantity} ${origin} · ${dong(estimate.total)} gồm phí dự tính`
@@ -185,16 +196,16 @@ function renderEstimate() {
     if (!result) detail = book ? 'Chưa có bên bán lô lẻ. Nhập giá thử để tính.' : 'Chưa có giá bán lô lẻ. Nhập giá thử hoặc làm mới giá.';
     else if (!result.quantity) detail = `Ngân sách chưa đủ mua 1 cổ phiếu ${selectedSymbol} ở mức giá này.`;
     else {
-      detail = (price.value ? 'Theo giá thử' : 'Theo bên bán lô lẻ') + ` · ${fillDetails(result)} + ${money(result.fee)} đ phí · Tối đa 99 CP/lệnh.`;
+      detail = (price.value ? 'Theo giá thử' : book.saved ? 'Theo bảng bán lô lẻ đã lưu' : 'Theo bên bán lô lẻ') + ` · ${fillDetails(result)} + ${money(result.fee)} đ phí giả định · Tối đa 99 CP/lệnh.`;
     }
   } catch (error) { detail = error.message; }
   $('#estimate-label').textContent = price.value ? `Tính thử ${selectedSymbol} theo giá nhập` : `Tính thử ${selectedSymbol} theo bên bán lô lẻ`;
   $('#buy-quantity').textContent = result ? `${result.quantity} ${selectedSymbol}` : '—';
   $('#buy-total').textContent = dong(result?.total);
   $('#buy-left').textContent = dong(result?.remainder);
-  $('#buy-tomorrow').textContent = result ? dong(result.remainder + funds.daily) : '—';
+  $('#buy-tomorrow').textContent = result ? dong(result.remainder + (funds?.daily ?? state.settings.dailyBudget)) : '—';
   $('#buy-detail').textContent = detail;
-  $('#reset-buy').hidden = !budgetEdited && !feeEdited && !price.value && selectedSymbol === state.settings.purchasePlan.symbol;
+  $('#reset-buy').hidden = !budgetEdited && !feeEdited && !price.value && selectedSymbol === defaultBuySymbol();
 }
 
 function renderHoldings() {
@@ -339,7 +350,7 @@ async function refreshMarketPrices(notify = false) {
   button.disabled = $('#refresh-board').disabled = true;
   $('#quote-status').textContent = 'Đang lấy giá thị trường…';
   // Hai nguồn độc lập. Không thay giá lô lẻ bằng giá khớp thường nếu bảng bán bị lỗi.
-  const orderBook = state.settings.purchasePlan ? fetchOddLotOffers(symbols).catch(() => null) : null;
+  const orderBook = state.settings.purchasePlan || state.settings.buyingPreview ? fetchOddLotOffers(symbols).catch(() => null) : null;
   try {
     let errors;
     if (isLocal) {
@@ -377,7 +388,7 @@ async function refreshMarketPrices(notify = false) {
     if (orderBook) {
       const result = await orderBook;
       offersError = !result;
-      offers = result ?? new Map();
+      offers = result ?? savedOffers();
     }
     updatingPrices = false;
     button.disabled = $('#refresh-board').disabled = false;
@@ -428,7 +439,7 @@ $('.buy-inputs').addEventListener('input', event => {
   renderEstimate();
 });
 $('#reset-buy').addEventListener('click', () => {
-  selectedSymbol = state.settings.purchasePlan.symbol;
+  selectedSymbol = defaultBuySymbol();
   $('#buy-price').value = '';
   budgetEdited = feeEdited = false;
   renderBoard();

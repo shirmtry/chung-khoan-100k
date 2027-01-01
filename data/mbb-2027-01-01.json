@@ -1,0 +1,50 @@
+{
+  "symbol": "MBB",
+  "checkedAt": "2027-01-01T02:55:19.102Z",
+  "budget": 100000,
+  "feePercent": 0.08,
+  "referenceQuote": {
+    "ma": "MBB",
+    "gia": 17000,
+    "cap_nhat": "2026-12-31",
+    "nguon": "VNDIRECT",
+    "lay_luc": "2027-01-01T02:55:19.102Z"
+  },
+  "oddLotOffer": {
+    "levels": [
+      {
+        "price": 17150,
+        "volume": 105
+      },
+      {
+        "price": 17200,
+        "volume": 810
+      },
+      {
+        "price": 17250,
+        "volume": 483
+      }
+    ],
+    "fetchedAt": "2027-01-01T02:55:19.102Z"
+  },
+  "estimate": {
+    "quantity": 5,
+    "fills": [
+      {
+        "price": 17150,
+        "quantity": 5
+      }
+    ],
+    "subtotal": 85750,
+    "fee": 69,
+    "total": 85819,
+    "remainder": 14181
+  },
+  "sources": {
+    "history": "https://dchart-api.vndirect.com.vn/dchart/history?resolution=D&symbol=MBB&from=1796180119&to=1798772119",
+    "snapshot": "https://bgapidatafeed.vps.com.vn/getliststockdata/MBB",
+    "oddLot": "https://bgapidatafeed.vps.com.vn/getliststockdataoddlot_hsx/MBB",
+    "holidays": "https://www.hnx.vn/vi-vn/chi-tiet-lich-nghi-gd-60024060.html"
+  },
+  "note": "Ngày 01/01/2027 nghỉ Tết Dương lịch; phiên kế tiếp 04/01/2027. Bảng lô lẻ VPS không trả ngày phiên. Thời điểm lấy không phải ngày giao dịch. Phí 0,08% là giả định có thể chỉnh. Đây là tính thử, chưa ghi giao dịch mua."
+}

@@ -120,7 +120,7 @@ const server = http.createServer(async (request, response) => {
     }
     if (!['GET', 'HEAD'].includes(request.method)) return send(405, { error: 'Phương thức không được hỗ trợ.' });
     const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
-    if (!/^(index\.html|styles\.css|app\.js|assets\/[a-zA-Z0-9_.-]+|lib\/[a-zA-Z0-9_.-]+|data\/(giao-dich\.csv|gia\.csv|cai-dat\.json))$/.test(relative)) return send(404, { error: 'Không tìm thấy file.' });
+    if (!/^(index\.html|styles\.css|app\.js|assets\/[a-zA-Z0-9_.-]+|lib\/[a-zA-Z0-9_.-]+|data\/(giao-dich\.csv|gia\.csv|cai-dat\.json|mbb-2027-01-01\.json))$/.test(relative)) return send(404, { error: 'Không tìm thấy file.' });
     const file = path.join(root, relative);
     if (!(await stat(file)).isFile()) return send(404, { error: 'Không tìm thấy file.' });
     const body = await readFile(file);

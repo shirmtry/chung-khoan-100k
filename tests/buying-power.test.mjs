@@ -15,6 +15,30 @@ function fixture() {
   return validateState(state);
 }
 
+test('100.000đ tính thử MBB mua 5 CP theo giá bán lô lẻ, không thay kế hoạch HDG hay sổ mua', () => {
+  const state = fixture();
+  const portfolio = calculatePortfolio(state, '2027-01-01');
+  const savedPlan = spendingPlan(state, '2027-01-01');
+  state.prices.push({ ma: 'MBB', gia: 17000, cap_nhat: '2026-12-31' });
+  state.settings.buyingPreview = { symbol: 'MBB', budget: 100000, feePercent: 0.08,
+    offer: { levels: [{ price: 17150, volume: 105 }, { price: 17200, volume: 810 }, { price: 17250, volume: 483 }], fetchedAt: '2027-01-01T02:55:19.102Z' } };
+  const valid = validateState(state);
+  const preview = valid.settings.buyingPreview;
+  assert.deepEqual(estimateOddLot(preview.budget, preview.offer.levels, preview.feePercent), {
+    quantity: 5, fills: [{ price: 17150, quantity: 5 }], subtotal: 85750, fee: 69, total: 85819, remainder: 14181
+  });
+  assert.deepEqual(calculatePortfolio(valid, '2027-01-01'), portfolio);
+  assert.deepEqual(spendingPlan(valid, '2027-01-01'), savedPlan);
+  assert.ok(marketSymbols(valid).includes('MBB'));
+  delete valid.settings.purchasePlan;
+  assert.equal(validateState(valid).settings.buyingPreview.symbol, 'MBB');
+  for (const invalid of [{ symbol: 'FAKE' }, { budget: 1.5 }, { feePercent: -1 }, { offer: { levels: [], fetchedAt: preview.offer.fetchedAt } }]) {
+    const broken = structuredClone(valid);
+    Object.assign(broken.settings.buyingPreview, invalid);
+    assert.throws(() => validateState(broken));
+  }
+});
+
 test('200.000đ tính theo giá bán lô lẻ, cộng phí mua và không vượt ngân sách', () => {
   const book = [{ price: 15450, volume: 65 }];
   assert.deepEqual(estimateOddLot(200000, book, 0.08), {

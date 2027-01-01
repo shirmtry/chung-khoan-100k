@@ -53,6 +53,33 @@
       "name": "Tập đoàn Hà Đô",
       "sector": "Bất động sản và năng lượng",
       "color": "#93627b"
+    },
+    "MBB": {
+      "name": "Ngân hàng TMCP Quân đội",
+      "sector": "Ngân hàng",
+      "color": "#264f92"
+    }
+  },
+  "buyingPreview": {
+    "symbol": "MBB",
+    "budget": 100000,
+    "feePercent": 0.08,
+    "offer": {
+      "levels": [
+        {
+          "price": 17150,
+          "volume": 105
+        },
+        {
+          "price": 17200,
+          "volume": 810
+        },
+        {
+          "price": 17250,
+          "volume": 483
+        }
+      ],
+      "fetchedAt": "2027-01-01T02:55:19.102Z"
     }
   }
 }

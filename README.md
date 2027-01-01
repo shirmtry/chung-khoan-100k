@@ -6,7 +6,11 @@ Dashboard theo dõi cổ phiếu bằng tiếng Việt, có bảng danh mục, b
 
 ## Tính sức mua và chuyển tiền dư
 
-Chọn **HDG**, **LPB**, **HPG**, **CTG** hoặc **CMG** ở đầu trang. Mỗi ô hiển thị giá khớp lô chẵn để định giá danh mục và mức chào bán lô lẻ tốt nhất kèm khối lượng. Bấm **Làm mới giá** để cập nhật ngay. Bảng giá công khai lấy từ VPS và không cần đăng nhập MBS.
+Trang mặc định chọn **MBB** với **100.000đ** tính thử, phí mua giả định **0,08%**. Tra cứu lúc 09:55:19 ngày **01/01/2027** (giờ Việt Nam): VNDIRECT và VPS cùng trả giá khớp lô chẵn **17.000đ/CP**, VNDIRECT xác nhận phiên **31/12/2026**. Bảng bán lô lẻ VPS trả 105 CP ở **17.150đ/CP**: dự tính **5 MBB**, tiền cổ phiếu **85.750đ**, phí làm tròn **69đ**, tổng **85.819đ**, còn **14.181đ**. Dữ liệu và URL nguồn nằm trong [`data/mbb-2027-01-01.json`](data/mbb-2027-01-01.json).
+
+Ngày **01/01/2027** sàn nghỉ Tết Dương lịch theo [lịch HNX](https://www.hnx.vn/vi-vn/chi-tiet-lich-nghi-gd-60024060.html); phiên kế tiếp **04/01/2027**. Đây là phép tính tham khảo từ bảng bán được lấy trong ngày nghỉ, chưa xác nhận giá hoặc khối lượng có thể khớp ở phiên sau. Snapshot VPS không trả ngày phiên. Mức phí tùy tài khoản, có thể sửa ngay trên web. Dữ liệu `buyingPreview` chỉ đặt mặc định tính thử, không tạo giao dịch hay trừ ngân sách kế hoạch HDG. Nếu bảng lô lẻ mất kết nối, kết quả MBB dùng bản lưu có ghi ngày giờ và trạng thái chưa lấy được bảng mới.
+
+Chọn **MBB**, **HDG**, **LPB**, **HPG**, **CTG** hoặc **CMG** ở đầu trang. Mỗi ô hiển thị giá khớp lô chẵn để định giá danh mục và mức chào bán lô lẻ tốt nhất kèm khối lượng. Bấm **Làm mới giá** để cập nhật ngay. Bảng giá công khai lấy từ VPS và không cần đăng nhập MBS.
 
 - **Tính thử** dùng tối đa ba mức chào bán trên [bảng lô lẻ HOSE của VPS](https://banggia.vps.com.vn/chung-khoan/lo-le-HOSE), giới hạn 99 cổ phiếu mỗi lệnh. Nhập giá thử để tính ở một mức giá, xóa ô để quay lại bảng bán. Khi không có bên bán hoặc nguồn lỗi, web để trống kết quả tự động. Tỷ lệ phí mặc định 0,08% là giả định theo [biểu phí MBS cho khách hàng giao dịch chủ động](https://www.mbs.com.vn/bieu-phi-giao-dich-chung-khoan-co-so/). Có thể đổi khi tính thử. Giá, khối lượng và phí thực tế có thể khác.
 - **Kế hoạch đã lưu** dùng ngân sách riêng 200.000đ ngày 31/12/2026, đã bao gồm phần góp trong ngày. Lúc 10:44:25 giờ Việt Nam, bảng bán có 49 HDG ở 15.200đ. Kế hoạch 13 CP hết 197.600đ cộng khoảng 158đ phí, còn 2.242đ. Bảng giá mới và các thao tác tính thử không làm đổi khoản dự tính đã lưu trong `data/cai-dat.json`.

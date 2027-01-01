@@ -30,6 +30,7 @@
 .buy-panel{padding:20px 23px 14px;margin-bottom:20px;scroll-margin-top:12px;font-variant-numeric:tabular-nums}
 .buy-panel .panel-heading{padding:0;align-items:flex-start}
 .buy-panel h2{font-size:15px}
+.buy-reference{margin-top:12px;font-size:11px;line-height:1.7;color:#586e61}.buy-reference strong,.buy-reference a{color:var(--green)}.buy-reference a{text-underline-offset:3px}
 .buy-panel .panel-heading p,.buy-caption{font-size:10px;color:#586e61;line-height:1.65}
 #quote-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));gap:9px;margin:17px 0}
 #quote-tiles button{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:7px 5px;padding:13px 14px;border:1px solid #dfe7df;border-radius:11px;text-align:left;background:#fcfdfa;overflow-wrap:anywhere}
@@ -62,7 +63,7 @@
 @media(max-width:1130px){
   .buy-panel{padding:18px 16px 13px}
   .buy-body{grid-template-columns:1fr;gap:16px}
-  #quote-tiles{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  #quote-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   #quote-tiles button{grid-template-columns:1fr;gap:4px;padding:11px 8px}
   #quote-tiles strong{text-align:left}
   .buy-results div:first-child{padding-left:0;border:0}
