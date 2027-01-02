@@ -64,6 +64,8 @@
     "symbol": "MBB",
     "budget": 100000,
     "feePercent": 0.08,
+    "requestedDate": "2027-01-02",
+    "sessionDate": "2027-01-04",
     "offer": {
       "levels": [
         {

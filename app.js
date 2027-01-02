@@ -148,6 +148,10 @@ function renderBoard() {
   const preview = state.settings.buyingPreview;
   $('#suc-mua').hidden = !funds && !preview;
   if (!funds && !preview) return;
+  $('#buy-intent').hidden = !preview?.requestedDate;
+  $('#buy-intent').textContent = preview?.requestedDate
+    ? `Dự định mua thêm ${preview.symbol} · ${dong(preview.budget)} · Ghi ngày ${shortDate(preview.requestedDate)} · Phiên dự kiến ${shortDate(preview.sessionDate)}. Chờ bạn đặt lệnh và ghi số đã khớp.`
+    : '';
   const focus = defaultBuySymbol();
   const symbols = [focus, ...marketSymbols(state).filter(symbol => symbol !== focus)];
   if (!symbols.includes(selectedSymbol)) { selectedSymbol = focus; $('#buy-price').value = ''; }

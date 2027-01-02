@@ -39,6 +39,33 @@ test('100.000đ tính thử MBB mua 5 CP theo giá bán lô lẻ, không thay k�
   }
 });
 
+test('lưu ngày dự định mua thêm qua cập nhật giá, giữ nguyên sổ và ngân sách khi chưa khớp', () => {
+  const state = fixture();
+  state.prices.push({ ma: 'MBB', gia: 17000, cap_nhat: '2026-12-31' });
+  const before = calculatePortfolio(state, '2027-01-02');
+  const funds = spendingPlan(state, '2027-01-02');
+  state.settings.buyingPreview = { symbol: 'MBB', budget: 100000, feePercent: 0.08,
+    requestedDate: '2027-01-02', sessionDate: nextSession('2027-01-02').date,
+    offer: { levels: [{ price: 17150, volume: 105 }], fetchedAt: '2027-01-01T02:55:19.102Z' } };
+  const saved = validateState(state);
+  assert.equal(saved.settings.buyingPreview.requestedDate, '2027-01-02');
+  assert.equal(saved.settings.buyingPreview.sessionDate, '2027-01-04');
+  assert.deepEqual(calculatePortfolio(saved, '2027-01-02'), before);
+  assert.deepEqual(spendingPlan(saved, '2027-01-02'), funds);
+  const refreshed = applyMarketQuotes(saved, [{ ma: 'MBB', gia: 18000, cap_nhat: '2027-01-04', nguon: 'VNDIRECT', lay_luc: '2027-01-04T08:00:00Z' }]);
+  assert.deepEqual(refreshed.settings.buyingPreview, saved.settings.buyingPreview);
+  assert.deepEqual(refreshed.transactions, saved.transactions);
+  assert.deepEqual(refreshed.settings.purchasePlan, saved.settings.purchasePlan);
+  for (const dates of [
+    { requestedDate: '2027-02-30' }, { sessionDate: '2027-01-01' },
+    { requestedDate: undefined }, { sessionDate: undefined }
+  ]) {
+    const broken = structuredClone(saved);
+    Object.assign(broken.settings.buyingPreview, dates);
+    assert.throws(() => validateState(broken), /dự định/);
+  }
+});
+
 test('200.000đ tính theo giá bán lô lẻ, cộng phí mua và không vượt ngân sách', () => {
   const book = [{ price: 15450, volume: 65 }];
   assert.deepEqual(estimateOddLot(200000, book, 0.08), {

@@ -8,6 +8,8 @@ Dashboard theo dõi cổ phiếu bằng tiếng Việt, có bảng danh mục, b
 
 ## Tính sức mua và chuyển tiền dư
 
+Ngày **02/01/2027**, lưu **dự định mua thêm 100.000đ MBB** cho phiên dự kiến **04/01/2027**. Ngày ghi dự định và ngày phiên lưu trong `buyingPreview` của `data/cai-dat.json`, hiển thị ngay trên bảng sức mua. Đây là dự định để chủ danh mục tự đặt lệnh, chưa ghi thêm giao dịch; số MBB trong sổ vẫn là **5 CP**. Khoản 100.000đ không cộng thêm vốn nộp hoặc trừ ngân sách. Bảng bán tham khảo vẫn có thời điểm lấy **01/01/2027**, chưa phải giá lúc 09:00 của phiên 04/01/2027. Khi lệnh khớp, dùng **Ghi lần mua MBB** để nhập số cổ và tổng tiền thực trả.
+
 Trang mặc định chọn **MBB** với **100.000đ** tính thử, phí mua giả định **0,08%**. Tra cứu lúc 09:55:19 ngày **01/01/2027** (giờ Việt Nam): VNDIRECT và VPS cùng trả giá khớp lô chẵn **17.000đ/CP**, VNDIRECT xác nhận phiên **31/12/2026**. Bảng bán lô lẻ VPS trả 105 CP ở **17.150đ/CP**: dự tính **5 MBB**, tiền cổ phiếu **85.750đ**, phí làm tròn **69đ**, tổng **85.819đ**, còn **14.181đ**. Dữ liệu và URL nguồn nằm trong [`data/mbb-2027-01-01.json`](data/mbb-2027-01-01.json).
 
 Ngày **01/01/2027** sàn nghỉ Tết Dương lịch theo [lịch HNX](https://www.hnx.vn/vi-vn/chi-tiet-lich-nghi-gd-60024060.html); phiên kế tiếp **04/01/2027**. Đây là phép tính tham khảo từ bảng bán được lấy trong ngày nghỉ, chưa xác nhận giá hoặc khối lượng có thể khớp ở phiên sau. Snapshot VPS không trả ngày phiên. Mức phí tùy tài khoản, có thể sửa ngay trên web. Dữ liệu `buyingPreview` chỉ đặt mặc định tính thử, không tạo giao dịch hay trừ ngân sách kế hoạch HDG. Nếu bảng lô lẻ mất kết nối, kết quả MBB dùng bản lưu có ghi ngày giờ và trạng thái chưa lấy được bảng mới.

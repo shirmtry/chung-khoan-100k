@@ -109,6 +109,21 @@ test('lưu và đọc lại cờ vốn ước tính; cho thay bằng tổng ti�
   assert.equal(actual.body.transactions[0].uoc_tinh, undefined);
 });
 
+test('lưu rồi đọc lại dự định mua thêm vẫn giữ ngày và bảng giá tham khảo, không thêm giao dịch', async () => {
+  const state = (await api('/api/state')).body;
+  const transactions = structuredClone(state.transactions);
+  state.settings.buyingPreview = { symbol: 'HPG', budget: 100000, feePercent: 0.08,
+    requestedDate: '2027-01-02', sessionDate: '2027-01-04',
+    offer: { levels: [{ price: 18300, volume: 20 }], fetchedAt: '2026-12-31T03:00:00Z' } };
+  const saved = await api('/api/state', state);
+  assert.equal(saved.status, 200, saved.body.error);
+  const reloaded = (await api('/api/state')).body;
+  assert.deepEqual(reloaded.settings.buyingPreview, state.settings.buyingPreview);
+  assert.deepEqual(reloaded.transactions, transactions);
+  const settings = JSON.parse(await readFile(path.join(fixture, 'data/cai-dat.json'), 'utf8'));
+  assert.deepEqual(settings.buyingPreview, state.settings.buyingPreview);
+});
+
 test('đồng bộ Git commit đúng dữ liệu và push được tới remote', async () => {
   const remote = path.join(fixture, '.local', 'remote.git');
   await run('git', ['init', '--bare', remote], { windowsHide: true });
